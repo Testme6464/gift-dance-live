@@ -98,7 +98,7 @@
       @keyframes glowPulse { from { transform: translate(-50%, -50%) scale(.94); } to { transform: translate(-50%, -50%) scale(1.05); } }
       @keyframes glowHue { from { filter: hue-rotate(-45deg); } to { filter: hue-rotate(55deg); } }
 
-      /* ---------- Name tags: profile disc + name pill over each head ---------- */
+      /* ---------- Name tags: name pill over each head ---------- */
       #tags { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
       .tag {
         position: absolute; transform: translate(-50%, calc(-100% - 3px));
@@ -108,22 +108,6 @@
       }
       @keyframes tagIn { from { opacity: 0; margin-top: 10px; } to { opacity: 1; margin-top: 0; } }
       .tag.leaving { opacity: 0; }
-      .tag .disc {
-        position: relative; overflow: hidden; flex: none;
-        width: 100%; aspect-ratio: 1; border-radius: 50%;
-        display: flex; align-items: center; justify-content: center;
-        background: radial-gradient(circle at 50% 36%, #472a63 0%, #2a1445 58%, #170a2a 100%);
-        border: 2px solid rgba(255,190,90,.9);
-        box-shadow: 0 3px 10px rgba(10,0,25,.6), 0 0 10px rgba(255,80,180,.35), inset 0 0 0 3px rgba(0,0,0,.25);
-        color: #ffd9ec; font-weight: 700; line-height: 1;
-        text-shadow: 0 1px 3px rgba(0,0,0,.7);
-        font-size: clamp(13px, 4.4vw, 23px);
-      }
-      .tag .disc img {
-        position: absolute; inset: 0; width: 100%; height: 100%;
-        object-fit: cover; border-radius: 50%;
-      }
-      .tag .disc span { line-height: 1; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; text-align: center; }
       .tag .pill {
         margin-top: 3px; max-width: 132px; padding: 1px 9px;
         background: rgba(24,10,44,.87); color: #ffe9f6;
@@ -132,13 +116,11 @@
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         box-shadow: 0 2px 8px rgba(0,0,0,.4);
       }
-      .tag.dancing .disc { animation: discBounce .46s ease-in-out infinite alternate; border-color: #ffe066; }
-      .tag.dancing .pill { border-color: #ffe066; color: #fff6d8; }
-      .tag.onstage .disc { border-color: #fff3b0; box-shadow: 0 3px 10px rgba(10,0,25,.6), 0 0 20px rgba(255,190,60,.95), inset 0 0 0 3px rgba(0,0,0,.25); }
+      .tag.dancing .pill { border-color: #ffe066; color: #fff6d8; animation: pillBounce .46s ease-in-out infinite alternate; }
       .tag.onstage .pill { background: linear-gradient(90deg, #b81d5f, #c96a12); border-color: #ffe066; color: #fff6d8; }
-      @keyframes discBounce {
-        from { transform: translateY(0) rotate(-3deg); }
-        to { transform: translateY(-4px) rotate(3deg); }
+      @keyframes pillBounce {
+        from { transform: translateY(0) rotate(-2deg); }
+        to { transform: translateY(-3px) rotate(2deg); }
       }
 
       /* ---------- 3D layer ---------- */
@@ -234,7 +216,6 @@
         pointer-events: none; padding: 0 14px;
         transition: top .35s ease;
       }
-      .stage.banner-on #toasts { top: 124px; }
       .toast {
         max-width: 100%; padding: 6px 14px; border-radius: 999px;
         background: rgba(26,12,50,.9); border: 1px solid rgba(255,150,220,.55);
@@ -246,22 +227,6 @@
       .toast.small { font-size: clamp(11px, 2.9vw, 12.5px); font-weight: 400; background: rgba(26,12,50,.78); }
       .toast.out { opacity: 0; transform: translateY(-8px); }
       @keyframes toastIn { from { opacity: 0; transform: translateY(-10px) scale(.94); } to { opacity: 1; transform: none; } }
-
-      /* ---------- Gift banner (while someone dances) ---------- */
-      #giftBanner {
-        position: absolute; top: calc(54px + env(safe-area-inset-top, 0px)); left: 10px; right: 10px; z-index: 24;
-        background: linear-gradient(90deg, rgba(190,30,95,.96), rgba(205,110,20,.96));
-        border: 1px solid rgba(255,220,130,.65); border-radius: 12px;
-        padding: 8px 12px; text-align: center;
-        opacity: 0; transform: translateY(-8px); pointer-events: none;
-        transition: opacity .35s ease, transform .35s ease;
-        box-shadow: 0 8px 22px rgba(0,0,0,.5);
-      }
-      #giftBanner.show { opacity: 1; transform: none; }
-      #giftBanner .gb-text {
-        font-size: clamp(12.5px, 3.4vw, 14.5px); font-weight: 600; line-height: 1.65; color: #fff6e3;
-        text-shadow: 0 1px 3px rgba(90,0,40,.5);
-      }
 
       /* ---------- Ticker ---------- */
       .ticker {
@@ -343,8 +308,6 @@
         </div>
       </div>
 
-      <div id="giftBanner" aria-hidden="true"><div class="gb-text" id="giftBannerText"></div></div>
-
       <div id="toasts"></div>
 
       <!-- Ticker -->
@@ -392,13 +355,6 @@
             return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
           });
         }
-        function initialOf(name) {
-          var s = String(name || "").trim();
-          if (!s) return "•";
-          var ch = Array.from(s)[0];
-          return ch ? esc(ch.toUpperCase()) : "•";
-        }
-
         /* ---------------- Stage floor plan (screen space) ----------------
            Every figure is anchored ONLY by where its feet must appear
            (x%, feetY% from the top) and how tall it must appear (fraction
@@ -441,21 +397,9 @@
         function updateEmptyNote() {
           emptyNote.classList.toggle("hide", memberOrder.length > 0);
         }
-        function attachAvatar(el, url) {
-          if (!/^https:\/\//i.test(String(url || ""))) return;
-          var disc = el.querySelector(".disc");
-          if (!disc || disc.querySelector("img")) return;
-          var img = document.createElement("img");
-          img.alt = "";
-          img.referrerPolicy = "no-referrer";
-          img.addEventListener("error", function () { img.remove(); });
-          img.src = url;
-          disc.appendChild(img);
-        }
-        function placeTagFallback(rec) { // no figure (yet): the tag stands on the crowd spot itself
+        function placeTagFallback(rec) { // no figure (yet): the name pill stands on the crowd spot itself
           rec.el.style.left = rec.spot.x + "%";
           rec.el.style.top = rec.spot.feetY + "%";
-          rec.el.style.width = Math.max(10, Math.min(15, rec.spot.h * 62)) + "%";
           rec.el.style.zIndex = 100 + Math.round(rec.spot.feetY);
         }
 
@@ -463,7 +407,6 @@
           var key = String(user || nickname || "").trim();
           if (!key) return null;
           if (members[key]) {
-            if (avatar) attachAvatar(members[key].el, avatar);
             armTtl(members[key]);
             return members[key];
           }
@@ -479,9 +422,7 @@
           var name = String(nickname || user || "").trim() || key;
           var el = document.createElement("div");
           el.className = "tag";
-          el.innerHTML = '<div class="disc"><span>' + initialOf(name) + '</span></div>' +
-            '<div class="pill">' + esc(name) + '</div>';
-          if (avatar) attachAvatar(el, avatar);
+          el.innerHTML = '<div class="pill">' + esc(name) + '</div>';
           tagsEl.appendChild(el);
           spot.takenBy = key;
           var rec = {
@@ -528,8 +469,7 @@
             setTimeout(function () { rec.el.remove(); }, 750);
           }
           updateEmptyNote();
-          updateBanner();
-        }
+                  }
 
         /* ---------------- Toasts ---------------- */
         function toast(text, small) {
@@ -542,10 +482,7 @@
           setTimeout(function () { t.remove(); }, 4200);
         }
 
-        /* ---------------- Gift banner: cycles the current dancers ---------------- */
-        var giftBannerEl = document.getElementById("giftBanner");
-        var giftBannerText = document.getElementById("giftBannerText");
-        var bannerIdx = 0;
+        /* ---------------- Current stage dancers ---------------- */
         function currentDancers() {
           var out = [];
           memberOrder.forEach(function (k) {
@@ -554,24 +491,6 @@
           });
           return out;
         }
-        function updateBanner() {
-          var ds = currentDancers();
-          if (!ds.length) {
-            giftBannerEl.classList.remove("show");
-            stage.classList.remove("banner-on");
-            return;
-          }
-          if (bannerIdx >= ds.length) bannerIdx = 0;
-          var m = ds[bannerIdx];
-          giftBannerText.textContent = "🎁 " + m.name + " က " + (m.giftName || "လက်ဆောင်") + " ×" + toMy(m.giftCount || 1) + " ပေးလို့ ကပြနေပါတယ် 🎶";
-          giftBannerEl.classList.add("show");
-          stage.classList.add("banner-on");
-        }
-        setInterval(function () {
-          var ds = currentDancers();
-          if (ds.length > 1) { bannerIdx = (bannerIdx + 1) % ds.length; updateBanner(); }
-        }, 4000);
-
         /* ---------------- Party lights + confetti ---------------- */
         function refreshParty() {
           var on = false;
@@ -667,10 +586,9 @@
           if (rec.state === "dancing" && rec.fig) { // already on stage: extend the show
             rec.fig.danceEnd = Math.min(rec.fig.danceEnd + dur, elapsed + 45);
             confettiBurst(rec.fig.sx, 30, 10);
-            updateBanner();
-            return;
+                        return;
           }
-          if (rec.state === "toDance") { rec.extraDur += dur; updateBanner(); return; }
+          if (rec.state === "toDance") { rec.extraDur += dur; return; }
           if (rec.state === "toCrowd" || rec.queued) { queueDance(rec, dur); return; }
           // state === "crowd"
           var slot = freeDanceSpot();
@@ -724,23 +642,21 @@
         }
 
         /* No-WebGL fallback: the tag itself bounces on the spot, with the
-           same banner / lights / confetti treatment. */
+           same lights / confetti treatment. */
         var fbActive = 0;
         function fallbackDance(rec, dur) {
           rec.giftName = rec.giftName || "လက်ဆောင်";
           if (rec.fbDancing) { // extend
             if (rec.fbTimer) clearTimeout(rec.fbTimer);
             rec.fbTimer = setTimeout(function () { endFallbackDance(rec); }, dur * 1000);
-            updateBanner();
-            return;
+                        return;
           }
           if (fbActive >= MAX_DANCERS) { queueDance(rec, dur); return; }
           fbActive++;
           rec.fbDancing = true;
           rec.el.classList.add("onstage");
           refreshParty();
-          updateBanner();
-          confettiBurst(rec.spot.x, 30, 14);
+                    confettiBurst(rec.spot.x, 30, 14);
           rec.fbTimer = setTimeout(function () { endFallbackDance(rec); }, dur * 1000);
         }
         function endFallbackDance(rec) {
@@ -749,8 +665,7 @@
           fbActive = Math.max(0, fbActive - 1);
           rec.el.classList.remove("onstage");
           refreshParty();
-          updateBanner();
-          if (rec.expired) { removeMember(rec.key); return; }
+                    if (rec.expired) { removeMember(rec.key); return; }
           drainDanceQueue();
         }
 
@@ -812,12 +727,11 @@
             fig.glow.scale.setScalar(fig.group.scale.x * 1.3);
           }
         }
-        function placeTag(rec) { // the disc + pill ride just above the figure's head
+        function placeTag(rec) { // the name pill rides just above the figure's head
           var fig = rec.fig;
           if (!fig) return;
           rec.el.style.left = fig.sx + "%";
           rec.el.style.top = (fig.sy - fig.sh * 100) + "%";
-          rec.el.style.width = Math.max(9.5, Math.min(15, fig.sh * 56)) + "%";
           rec.el.style.zIndex = 100 + Math.round(fig.sy);
         }
 
@@ -1048,8 +962,7 @@
           if (fig.actions.dance) playAction(fig, "dance", 0.3);
           rec.el.classList.add("dancing");
           refreshParty();
-          updateBanner();
-          confettiBurst(fig.sx, 30, 18);
+                    confettiBurst(fig.sx, 30, 18);
         }
 
         function endDance(fig) {
@@ -1062,8 +975,7 @@
           buildPath(fig, { x: rec.spot.x, y: rec.spot.feetY, h: rec.spot.h });
           playAction(fig, "walk", 0.25);
           refreshParty();
-          updateBanner();
-        }
+                  }
 
         function updateFigure(fig, dt) {
           fig.mixer.update(dt);
