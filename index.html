@@ -104,8 +104,10 @@
          positioned every frame by the reflection loop in the script —
          the whole pattern slowly rotates around a point below the ball,
          each spot also wandering and twinkling on its own, brightening
-         on the beat. On the ball itself only tiny sparkle glints
-         twinkle — no rings, circles or halos around it. */
+         on the beat. On the ball itself, a faceted shimmer layer and
+         tiny sparkle glints rotate WITH the ball so its spin shows,
+         and six faint rays fan out of it onto the stage, sweeping in
+         phase with the floor spots below. */
       .disco-fx {
         position: absolute; inset: 0; z-index: 3; pointer-events: none;
         overflow: hidden; mix-blend-mode: screen; opacity: .8;
@@ -126,7 +128,45 @@
         position: absolute; left: var(--ball-x); top: var(--ball-y);
         width: 19.5%; aspect-ratio: 1; border-radius: 50%;
         transform: translate(-50%, -50%); overflow: hidden;
+        animation: ballOrbit 30s linear infinite;
+        will-change: transform;
       }
+      /* Rotating facet shimmer ON the ball itself: a faceted conic
+         pattern that turns with the ball, so the ball visibly SPINS
+         instead of sitting still behind its sparkles. */
+      .ball-facets {
+        position: absolute; left: var(--ball-x); top: var(--ball-y);
+        width: 19.5%; aspect-ratio: 1; border-radius: 50%;
+        transform: translate(-50%, -50%); overflow: hidden;
+        mix-blend-mode: screen; pointer-events: none;
+        background: repeating-conic-gradient(from 0deg,
+          rgba(255,255,255,.22) 0deg 8deg, rgba(110,190,255,.06) 8deg 17deg,
+          rgba(255,120,200,.16) 17deg 25deg, rgba(255,255,255,.04) 25deg 34deg,
+          rgba(255,220,120,.15) 34deg 42deg, rgba(140,255,190,.06) 42deg 50deg);
+        animation: ballOrbit 17s linear infinite;
+        will-change: transform;
+      }
+      @keyframes ballOrbit {
+        from { transform: translate(-50%, -50%) rotate(0deg); }
+        to   { transform: translate(-50%, -50%) rotate(360deg); }
+      }
+      /* Faint light rays thrown OUT of the ball down onto the stage.
+         Their sweep is driven by the script's reflection loop, phase-
+         synced with the coloured spots on the floor, so the rays and
+         the spots read as one projection from the turning ball. */
+      .ball-ray {
+        position: absolute; left: var(--ball-x); top: var(--ball-y);
+        width: 12%; height: 57%;
+        transform-origin: 50% 0;
+        clip-path: polygon(45% 0, 55% 0, 90% 100%, 10% 100%);
+        opacity: 0; will-change: transform, opacity;
+      }
+      .ball-ray.r1 { background: linear-gradient(180deg, rgba(255,110,185,.34), rgba(255,110,185,0) 80%); }
+      .ball-ray.r2 { background: linear-gradient(180deg, rgba(90,200,255,.30), rgba(90,200,255,0) 80%); }
+      .ball-ray.r3 { background: linear-gradient(180deg, rgba(255,225,120,.32), rgba(255,225,120,0) 80%); }
+      .ball-ray.r4 { background: linear-gradient(180deg, rgba(150,255,170,.28), rgba(150,255,170,0) 80%); }
+      .ball-ray.r5 { background: linear-gradient(180deg, rgba(195,140,255,.30), rgba(195,140,255,0) 80%); }
+      .ball-ray.r6 { background: linear-gradient(180deg, rgba(255,255,255,.26), rgba(255,255,255,0) 80%); }
       .ball-spark i {
         position: absolute; border-radius: 50%;
         background: radial-gradient(circle at center, rgba(255,255,255,.95) 0%, rgba(255,255,255,0) 70%);
@@ -279,6 +319,7 @@
         /* Disco reflections still drift — just far slower and gentler
            (their speed lives in the script's reflection loop) */
         .ball-spark i { animation-duration: 6s; }
+        .ball-spark, .ball-facets { animation-duration: 90s; }
         .dot.connecting, .dot.waiting { animation: none; }
         @keyframes swaySlow { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
       }
@@ -295,7 +336,10 @@
       </div>
       <div class="floor-glow" aria-hidden="true"></div>
       <div class="disco-fx" aria-hidden="true">
+        <div class="ball-ray r1"></div><div class="ball-ray r2"></div><div class="ball-ray r3"></div>
+        <div class="ball-ray r4"></div><div class="ball-ray r5"></div><div class="ball-ray r6"></div>
         <div class="refl" id="refl"></div>
+        <div class="ball-facets" aria-hidden="true"></div>
         <div class="ball-spark" id="ballSpark"></div>
       </div>
 
@@ -603,6 +647,18 @@
             spark.appendChild(s);
           }
         })();
+        /* Rays thrown out of the ball: six faint coloured shafts from
+           the ball's position fanning down to the stage. The reflLoop
+           sweeps them with the SAME reflAngle clock that rotates the
+           floor spots, so ray and spot move as one projection. */
+        var ballRays = [];
+        (function collectRays() {
+          var els = document.querySelectorAll(".ball-ray");
+          var bases = [-55, -33, -11, 11, 33, 55];
+          for (var i = 0; i < els.length; i++) {
+            ballRays.push({ el: els[i], base: bases[i % bases.length], ph: i * 1.13 });
+          }
+        })();
         var reflAngle = 0, reflLast = 0;
         (function reflLoop(now) {
           requestAnimationFrame(reflLoop);
@@ -615,6 +671,12 @@
           var cx = 50.5, cy = 74; // pattern centre: on the floor, below the ball
           var beatPulse = Math.pow(1 - ((elapsed / BEAT) % 1), 2);
           var t = elapsed;
+          for (var ri = 0; ri < ballRays.length; ri++) { // rays sweep in phase with the floor spots
+            var ray = ballRays[ri];
+            var sweep = Math.sin(reflAngle * 2 + ray.ph) * 34;
+            ray.el.style.transform = "translateX(-50%) rotate(" + (ray.base + sweep).toFixed(2) + "deg)";
+            ray.el.style.opacity = ((party ? 0.55 : 0.36) * (0.55 + 0.45 * beatPulse)).toFixed(3);
+          }
           for (var i = 0; i < reflSpots.length; i++) {
             var sp = reflSpots[i];
             if (sp.partyOnly && !party) {
@@ -631,7 +693,7 @@
             var sc = 0.55 + depth * 0.9;                  // nearer patches are larger…
             var flat = 0.40 + depth * 0.14;               // …and less squashed
             var tw = 0.30 + 0.70 * (0.5 + 0.5 * Math.sin(t * sp.twSpd + sp.twPh));
-            var op = tw * (party ? 0.85 : 0.58) * (0.72 + 0.38 * beatPulse) * (0.55 + 0.45 * depth);
+            var op = tw * (party ? 0.95 : 0.72) * (0.72 + 0.38 * beatPulse) * (0.55 + 0.45 * depth);
             sp.el.style.left = x.toFixed(2) + "%";
             sp.el.style.top = ((y - 46) / 54 * 100).toFixed(2) + "%";
             sp.el.style.transform = "translate(-50%, -50%) scale(" + sc.toFixed(3) + ", " + (sc * flat).toFixed(3) + ")";
@@ -773,7 +835,7 @@
 
         /* ================================================================
            3D figures — cute procedural ANIMAL characters (cat, rabbit,
-           bear, panda), built in code from spheres / cylinders / cones
+           bear, panda, fox), built in code from spheres / cylinders / cones
            and animated in code (bounce, arm waves, leg swings). No
            human model and no external model files any more. Each
            viewer keeps the same animal, chosen by a hash of their key.
@@ -837,7 +899,7 @@
         }
 
         /* ---------------- Procedural animal characters ---------------- */
-        var ANIMAL_KINDS = ["cat", "rabbit", "bear", "panda"];
+        var ANIMAL_KINDS = ["cat", "rabbit", "bear", "panda", "fox"];
         function animalKindFor(key) {
           var h = 0, s = String(key || "");
           for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
@@ -863,6 +925,7 @@
           if (kind === "rabbit") { fur = stdMat(0xf3f0ee, mats); belly = stdMat(0xffffff, mats); earMat = stdMat(0xf7a8c4, mats); noseM = stdMat(0xe56b9a, mats); }
           else if (kind === "bear") { fur = stdMat(0x96683c, mats); belly = stdMat(0xe8c491, mats); earMat = fur; noseM = stdMat(0x4a2f1d, mats); }
           else if (kind === "panda") { fur = stdMat(0xf5f5f5, mats); belly = stdMat(0xffffff, mats); earMat = stdMat(0x333038, mats); noseM = stdMat(0x333038, mats); }
+          else if (kind === "fox") { fur = stdMat(0xe8732a, mats); belly = stdMat(0xfff1dc, mats); earMat = stdMat(0x7a3d16, mats); noseM = stdMat(0x33231a, mats); }
           else { fur = stdMat(0xf59a3e, mats); belly = stdMat(0xffdfae, mats); earMat = stdMat(0xf7a8a0, mats); noseM = stdMat(0xe56b7a, mats); }
           var root = new THREE.Group();
           var bodyG = new THREE.Group();
@@ -901,10 +964,11 @@
               part(e, new THREE.CylinderGeometry(0.075, 0.095, 0.52, 10), fur, 0, 0.26, 0, 1, 1, 0.55);
               part(e, new THREE.CylinderGeometry(0.04, 0.05, 0.36, 8), earMat, 0, 0.24, 0.045, 1, 1, 0.4);
             });
-          } else if (kind === "cat") {
+          } else if (kind === "cat" || kind === "fox") { // pointed ears — the fox's are taller, with dark tips
+            var earH = kind === "fox" ? 0.44 : 0.30;
             [-1, 1].forEach(function (s) {
-              part(head, new THREE.ConeGeometry(0.13, 0.30, 12), fur, 0.20 * s, 0.36, 0);
-              part(head, new THREE.ConeGeometry(0.07, 0.17, 10), earMat, 0.20 * s, 0.34, 0.045);
+              part(head, new THREE.ConeGeometry(0.13, earH, 12), fur, 0.20 * s, 0.30 + earH / 2, 0);
+              part(head, new THREE.ConeGeometry(0.07, earH * 0.55, 10), earMat, 0.20 * s, 0.28 + earH / 2, 0.045);
             });
           } else {
             [-1, 1].forEach(function (s) {
@@ -916,6 +980,10 @@
             part(tail, new THREE.SphereGeometry(0.09, 10, 8), fur, 0, 0.05, -0.08);
             part(tail, new THREE.SphereGeometry(0.08, 10, 8), fur, 0, 0.20, -0.13);
             part(tail, new THREE.SphereGeometry(0.07, 10, 8), fur, 0, 0.34, -0.10);
+          } else if (kind === "fox") { // big bushy tail sweeping up, cream tip
+            part(tail, new THREE.SphereGeometry(0.13, 12, 10), fur, 0, 0.06, -0.10, 1, 1.1, 1.2);
+            part(tail, new THREE.SphereGeometry(0.155, 12, 10), fur, 0, 0.22, -0.17, 1, 1.15, 1.15);
+            part(tail, new THREE.SphereGeometry(0.125, 12, 10), belly, 0, 0.40, -0.15, 1, 1.1, 1.1);
           } else {
             part(tail, new THREE.SphereGeometry(0.10, 10, 8), kind === "bear" ? belly : fur, 0, 0.02, -0.05);
           }
@@ -928,7 +996,7 @@
           var built = buildAnimal(animalKindFor(rec.key), mats);
           var group = new THREE.Group();
           group.add(built.root);
-          group.rotation.y = 0; // face the camera / crowd front
+          group.rotation.y = Math.random() * Math.PI * 2 - Math.PI; // start facing a random direction, not the front
           T.scene.add(group);
 
           var shadow = new THREE.Mesh(
@@ -951,6 +1019,7 @@
             rec: rec, group: group, shadow: shadow, glow: glow,
             mats: mats, modelH: MODEL_H, parts: built,
             phase: "crowd", t: 0, opacity: 1,
+            heading: Math.random() * Math.PI * 2 - Math.PI, nextHeading: 0,
             animT: Math.random() * 10, seed: Math.random() * Math.PI * 2,
             routine: -1, rollAt: 0, armPat: 1, armPatEnd: 0,
             spinP: -1, spinDir: 1, nextSpin: 4 + Math.random() * 12,
@@ -1033,6 +1102,25 @@
           if (d > Math.PI) d -= Math.PI * 2;
           if (d < -Math.PI) d += Math.PI * 2;
           return a + d * t;
+        }
+
+        /* Random facings: nobody just faces the front. Every figure
+           holds a heading drawn from the FULL circle — front, back,
+           left/right profiles, diagonals — so at any moment the crowd
+           shows a mix of faces, sides and backs, and every few seconds
+           each figure smoothly turns to a NEW random heading and keeps
+           dancing that way. Stage dancers re-roll the same way but
+           land on front-ish angles more often (70% within ±60°). */
+        function pickHeading(onStage) {
+          if (onStage && Math.random() < 0.7) return (Math.random() * 2 - 1) * 1.05;
+          return Math.random() * Math.PI * 2 - Math.PI;
+        }
+        function faceHeading(fig, dt, onStage) {
+          if (!fig.nextHeading || elapsed >= fig.nextHeading) {
+            fig.heading = pickHeading(onStage);
+            fig.nextHeading = elapsed + 3 + Math.random() * 4.5;
+          }
+          fig.group.rotation.y = angleLerp(fig.group.rotation.y, fig.heading, Math.min(1, dt * 2.1));
         }
 
         /* ================================================================
@@ -1230,6 +1318,7 @@
           }
           fig.t = 0;
           fig.danceEnd = elapsed + fig.dur + (rec.extraDur || 0);
+          fig.nextHeading = 0; // fresh random facing for the stage set (front-ish favoured)
           rec.extraDur = 0;
           rec.el.classList.add("dancing");
           refreshParty();
@@ -1266,13 +1355,13 @@
           placeTag(fig.rec);
           switch (fig.phase) {
             case "crowd":
-              fig.group.rotation.y = angleLerp(fig.group.rotation.y, 0, Math.min(1, dt * 4));
+              faceHeading(fig, dt, false);
               break;
             case "walkOut":
               if (stepAlongPath(fig, dt)) beginDance(fig);
               break;
             case "dance":
-              fig.group.rotation.y = angleLerp(fig.group.rotation.y, 0, Math.min(1, dt * 5));
+              faceHeading(fig, dt, true);
               if (elapsed >= fig.danceEnd) endDance(fig);
               break;
             case "walkBack":
@@ -1281,6 +1370,7 @@
                 rec.state = "crowd";
                 fig.phase = "crowd";
                 fig.t = 0;
+                fig.nextHeading = 0; // back on the floor: pick a fresh random facing
                 if (rec.expired) { fig.phase = "fadeOut"; fig.t = 0; }
                 drainDanceQueue();
               }
@@ -1481,33 +1571,48 @@
         }
 
         /* ---------------- Background music ----------------
-           Browsers only allow audio after a user tap, so playback starts
-           from the connect / test buttons; the bar's music button toggles
-           it any time. If the host turns it off by hand, auto-start stays
-           off for the rest of the session. */
+           The toggle button is itself a direct play trigger: play()
+           is called synchronously inside real user taps (the toggle,
+           Connect, the test buttons — and ANY tap on the page via the
+           pointerdown unlock watcher below), which is what phone
+           browsers require. The toggle icon always reflects the
+           audio element's ACTUAL state via its playing/pause events,
+           never a click assumption; a rejected play() promise leaves
+           the toggle showing "off" and the next tap retries — there
+           is no silent dead state. If the host turns it off by hand,
+           auto-start stays off for the rest of the session. */
         var musicMutedByUser = false;
         function refreshMusicBtn() {
-          var on = bgm && !bgm.paused;
+          var on = !!(bgm && !bgm.paused && !bgm.ended);
           musicBtn.textContent = on ? "🔊 သီချင်း" : "🔇 သီချင်း";
-          musicBtn.classList.toggle("music-on", !!on);
+          musicBtn.classList.toggle("music-on", on);
           musicBtn.setAttribute("aria-pressed", on ? "true" : "false");
         }
         function startMusic() {
-          if (!bgm || musicMutedByUser || !bgm.paused) { refreshMusicBtn(); return; }
+          if (!bgm || musicMutedByUser) { refreshMusicBtn(); return; }
+          if (!bgm.paused) { refreshMusicBtn(); return; }
           bgm.volume = 0.5;
-          var p = bgm.play();
-          if (p && p.catch) p.catch(function () {});
+          var p = null;
+          try { p = bgm.play(); } catch (e) { p = null; }
+          if (p && p.catch) p.catch(function () { refreshMusicBtn(); }); // rejected: stays "off", next tap retries
           refreshMusicBtn();
-          if (bgm.paused) { // play() resolves async — refresh once it actually starts
-            bgm.addEventListener("playing", refreshMusicBtn, { once: true });
-          }
         }
         musicBtn.addEventListener("click", function () {
           if (!bgm) return;
-          if (bgm.paused) { musicMutedByUser = false; startMusic(); }
+          if (bgm.paused) { musicMutedByUser = false; startMusic(); } // first tap STARTS the music
           else { bgm.pause(); musicMutedByUser = true; refreshMusicBtn(); }
         });
-        if (bgm) bgm.addEventListener("pause", refreshMusicBtn);
+        function stopUnlockWatch() { document.removeEventListener("pointerdown", unlockOnTap, true); }
+        function unlockOnTap(e) {
+          if (e && e.target === musicBtn) return; // the toggle manages itself
+          if (!musicMutedByUser) startMusic();
+        }
+        if (bgm) {
+          bgm.addEventListener("playing", function () { refreshMusicBtn(); stopUnlockWatch(); });
+          bgm.addEventListener("pause", refreshMusicBtn);
+          bgm.addEventListener("error", refreshMusicBtn);
+        }
+        document.addEventListener("pointerdown", unlockOnTap, true); // any host tap unlocks audio until it truly plays
         refreshMusicBtn();
 
         /* ---------------- Connection ---------------- */
