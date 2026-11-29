@@ -220,14 +220,15 @@
       @keyframes tagIn { from { opacity: 0; margin-top: 10px; } to { opacity: 1; margin-top: 0; } }
       .tag.leaving { opacity: 0; }
       .tag .pill {
-        margin-top: 3px; max-width: 132px; padding: 1px 9px;
+        margin-top: 2px; max-width: 84px; padding: 0 6px;
         background: rgba(24,10,44,.87); color: #ffe9f6;
         border: 1px solid rgba(255,130,200,.55); border-radius: 999px;
-        font-size: clamp(9px, 2.5vw, 12.5px); font-weight: 600; line-height: 1.5;
+        font-size: clamp(7.5px, 2vw, 10.5px); font-weight: 600; line-height: 1.5;
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         box-shadow: 0 2px 8px rgba(0,0,0,.4);
       }
       .tag.dancing .pill { border-color: #ffe066; color: #fff6d8; animation: pillBounce .46s ease-in-out infinite alternate; }
+      .tag.onstage .pill, .tag.dancing .pill { font-size: clamp(9px, 2.5vw, 12px); max-width: 120px; padding: 1px 9px; }
       .tag.onstage .pill { background: linear-gradient(90deg, #b81d5f, #c96a12); border-color: #ffe066; color: #fff6d8; }
       @keyframes pillBounce {
         from { transform: translateY(0) rotate(-2deg); }
@@ -327,6 +328,7 @@
       /* ---------- Connection panel ---------- */
       .panel {
         position: absolute; top: 56px; left: 10px; right: 10px; z-index: 30;
+        max-height: calc(100% - 66px); overflow-y: auto; -webkit-overflow-scrolling: touch;
         background: rgba(19,9,38,.97); border: 1px solid rgba(255,150,220,.45); border-radius: 16px;
         padding: 14px; box-shadow: 0 14px 40px rgba(0,0,0,.6);
         display: none;
@@ -449,6 +451,9 @@
             <button class="btn" id="testJoinBtn" type="button">ဝင်လာတာ စမ်းမယ်</button>
             <button class="btn" id="testGiftBtn" type="button">Gift စမ်းမယ်</button>
           </div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn" id="testFillBtn" type="button">အယောက် ၅၀ ပြည့် စမ်းမယ်</button>
+          </div>
         </div>
       </div>
 
@@ -461,7 +466,7 @@
       (function () {
         "use strict";
         var SERVER = "wss://tiktok-live-connector-xzp6.onrender.com/ws";
-        var MAX_CROWD = 12;
+        var MAX_CROWD = 50;
         var MEMBER_TTL = 5 * 60 * 1000;
         var MAX_DANCERS = 3;
         var MODEL_H = 1.92; // animal figure height in group space (feet to ear tips)
@@ -502,20 +507,35 @@
            (x%, feetY% from the top) and how tall it must appear (fraction
            of stage height) — the same screen-space anchoring as the
            temple screen, so figures always stand ON the dance floor. */
-        var CROWD_SPOTS = [ // the open floor IN FRONT of the stage platform — everyone dances here
-          { x: 15, feetY: 76.5, h: 0.132 },
-          { x: 32, feetY: 76.0, h: 0.130 },
-          { x: 68, feetY: 76.0, h: 0.130 },
-          { x: 85, feetY: 76.5, h: 0.132 },
-          { x: 12, feetY: 87.0, h: 0.158 },
-          { x: 31, feetY: 87.5, h: 0.160 },
-          { x: 69, feetY: 87.5, h: 0.160 },
-          { x: 88, feetY: 87.0, h: 0.158 },
-          { x: 20, feetY: 95.5, h: 0.185 },
-          { x: 39, feetY: 96.5, h: 0.190 },
-          { x: 61, feetY: 96.5, h: 0.190 },
-          { x: 80, feetY: 95.5, h: 0.185 }
-        ];
+        /* Dense floor crowd: up to 50 dancers at once on the open
+           floor in front of the stage (the host explicitly accepts a
+           packed floor). Six depth rows — back rows stand higher on
+           screen and render smaller (perspective), front rows lower
+           and larger; lateral spacing is tight and neighbours may
+           slightly overlap. Rows 0-1 (the far, small figures) are
+           flagged low-detail so their models use fewer segments.
+           Row sizes 7+8+8+9+9+9 = 50 spots. */
+        var CROWD_SPOTS = (function () {
+          var rows = [
+            { y: 68.5, h: 0.092, n: 7 },
+            { y: 73.0, h: 0.104, n: 8 },
+            { y: 78.0, h: 0.118, n: 8 },
+            { y: 83.5, h: 0.134, n: 9 },
+            { y: 90.0, h: 0.154, n: 9 },
+            { y: 96.5, h: 0.176, n: 9 }
+          ];
+          var spots = [];
+          rows.forEach(function (r, ri) {
+            for (var i = 0; i < r.n; i++) {
+              var fx = r.n === 1 ? 0.5 : i / (r.n - 1);
+              var jit = (((i * 37 + ri * 13) % 5) - 2) * 0.7; // deterministic slight stagger
+              var x = 7 + fx * 86 + jit;
+              if (x < 4) x = 4; else if (x > 96) x = 96;
+              spots.push({ x: x, feetY: r.y, h: r.h, row: ri, low: ri < 2 });
+            }
+          });
+          return spots;
+        })();
         CROWD_SPOTS.forEach(function (s) { s.takenBy = null; });
         var DANCE_SPOTS = [ // ON the raised stage platform (feet on its top surface, ~59% line)
           { x: 28, feetY: 59.2, h: 0.215, takenBy: null },
@@ -922,13 +942,13 @@
            appear (% of stage height). World position/scale are derived from
            those percentages every frame and verified by re-projection. */
         var GROUND_PLANE = null;
+        var _rc = null, _ndc = null, _out = null; // shared temps: no per-frame allocation
         function screenToGround(xPct, yTopPct) {
-          if (!GROUND_PLANE) GROUND_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-          var ndc = new THREE.Vector2((xPct / 100) * 2 - 1, 1 - (yTopPct / 100) * 2);
-          var rc = new THREE.Raycaster();
-          rc.setFromCamera(ndc, T.camera);
-          var out = new THREE.Vector3();
-          var hit = rc.ray.intersectPlane(GROUND_PLANE, out);
+          if (!GROUND_PLANE) { GROUND_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); _rc = new THREE.Raycaster(); _ndc = new THREE.Vector2(); _out = new THREE.Vector3(); }
+          _ndc.set((xPct / 100) * 2 - 1, 1 - (yTopPct / 100) * 2);
+          _rc.setFromCamera(_ndc, T.camera);
+          var out = _out;
+          var hit = _rc.ray.intersectPlane(GROUND_PLANE, out);
           if (!hit) return null;
           out.x = Math.max(-7, Math.min(7, out.x));
           out.z = Math.max(-9, Math.min(9.5, out.z));
@@ -950,6 +970,20 @@
           return Math.max(0.15, Math.min(3.5, s));
         }
         function anchorFigure(fig) {
+          // Perf with 50 figures: a crowd figure's screen anchor does
+          // not change while it dances in place, so its world position
+          // and scale are computed once and reused — the raycast +
+          // projection only reruns when the anchor actually moves
+          // (walking to/from the stage) or every ~20th call as a
+          // safety refresh. Dance animation itself is unaffected.
+          var moved = fig._ax === undefined ||
+            Math.abs(fig.sx - fig._ax) > 0.01 || Math.abs(fig.sy - fig._ay) > 0.01 ||
+            Math.abs(fig.sh - fig._ah) > 0.0005;
+          if (!moved) {
+            fig._skip = (fig._skip || 0) + 1;
+            if (fig._skip < 20) return;
+          }
+          fig._skip = 0; fig._ax = fig.sx; fig._ay = fig.sy; fig._ah = fig.sh;
           var w = screenToGround(fig.sx, fig.sy);
           if (!w) return;
           fig.group.position.copy(w);
@@ -966,8 +1000,11 @@
         function placeTag(rec) { // the name pill rides just above the figure's head
           var fig = rec.fig;
           if (!fig) return;
-          rec.el.style.left = fig.sx + "%";
-          rec.el.style.top = (fig.sy - fig.sh * 100) + "%";
+          var L = Math.round(fig.sx * 10) / 10, Tp = Math.round((fig.sy - fig.sh * 100) * 10) / 10;
+          if (rec._tl === L && rec._tt === Tp) return; // 50 tags: skip redundant style writes
+          rec._tl = L; rec._tt = Tp;
+          rec.el.style.left = L + "%";
+          rec.el.style.top = Tp + "%";
           rec.el.style.zIndex = 100 + Math.round(fig.sy);
         }
 
@@ -992,7 +1029,22 @@
           parent.add(ms);
           return ms;
         }
-        function buildAnimal(kind, mats) {
+        /* Shared geometry cache: with up to 50 figures on the floor,
+           building fresh BufferGeometry per figure would waste GPU
+           memory and stall joins. Every sphere/cylinder/cone/circle a
+           figure needs is created ONCE and shared by all figures;
+           only materials stay per-figure (needed for fade-out). */
+        var GEO_CACHE = {};
+        function gSph(r, w, h) { var k = "s" + r + "_" + w + "_" + h; if (!GEO_CACHE[k]) GEO_CACHE[k] = new THREE.SphereGeometry(r, w, h); return GEO_CACHE[k]; }
+        function gCyl(rt, rb, hh, w) { var k = "c" + rt + "_" + rb + "_" + hh + "_" + w; if (!GEO_CACHE[k]) GEO_CACHE[k] = new THREE.CylinderGeometry(rt, rb, hh, w); return GEO_CACHE[k]; }
+        function gCone(r, hh, w) { var k = "k" + r + "_" + hh + "_" + w; if (!GEO_CACHE[k]) GEO_CACHE[k] = new THREE.ConeGeometry(r, hh, w); return GEO_CACHE[k]; }
+        function gCircle(r, w) { var k = "o" + r + "_" + w; if (!GEO_CACHE[k]) GEO_CACHE[k] = new THREE.CircleGeometry(r, w); return GEO_CACHE[k]; }
+
+        function buildAnimal(kind, mats, low) {
+          // low = far back rows: same shapes and same dance, ~half the segments
+          function sph(r, w, h) { return gSph(r, low ? Math.max(6, Math.round(w * 0.55)) : w, low ? Math.max(5, Math.round(h * 0.55)) : h); }
+          function cyl(rt, rb, hh, w) { return gCyl(rt, rb, hh, low ? Math.max(5, Math.round(w * 0.6)) : w); }
+          function cone(r, hh, w) { return gCone(r, hh, low ? Math.max(5, Math.round(w * 0.6)) : w); }
           var fur, belly, earMat, noseM;
           var dark = stdMat(0x2b2130, mats);
           if (kind === "rabbit") { fur = stdMat(0xf3f0ee, mats); belly = stdMat(0xffffff, mats); earMat = stdMat(0xf7a8c4, mats); noseM = stdMat(0xe56b9a, mats); }
@@ -1005,60 +1057,60 @@
           root.add(bodyG);
           function leg(side) {
             var p = new THREE.Group(); p.position.set(0.16 * side, 0.58, 0); bodyG.add(p);
-            part(p, new THREE.CylinderGeometry(0.085, 0.095, 0.5, 10), fur, 0, -0.25, 0);
-            part(p, new THREE.SphereGeometry(0.11, 12, 10), fur, 0, -0.52, 0.05, 1, 0.62, 1.45);
+            part(p, cyl(0.085, 0.095, 0.5, 10), fur, 0, -0.25, 0);
+            part(p, sph(0.11, 12, 10), fur, 0, -0.52, 0.05, 1, 0.62, 1.45);
             return p;
           }
           var lLeg = leg(1), rLeg = leg(-1);
-          part(bodyG, new THREE.SphereGeometry(0.42, 20, 16), fur, 0, 0.98, 0, 1, 1.12, 0.92);
-          part(bodyG, new THREE.SphereGeometry(0.30, 16, 12), belly, 0, 0.92, 0.20, 1, 1.15, 0.62);
+          part(bodyG, sph(0.42, 20, 16), fur, 0, 0.98, 0, 1, 1.12, 0.92);
+          part(bodyG, sph(0.30, 16, 12), belly, 0, 0.92, 0.20, 1, 1.15, 0.62);
           function arm(side) {
             var p = new THREE.Group(); p.position.set(0.40 * side, 1.24, 0); bodyG.add(p);
             var am = (kind === "panda") ? earMat : fur;
-            part(p, new THREE.CylinderGeometry(0.075, 0.085, 0.46, 10), am, 0, -0.22, 0);
-            part(p, new THREE.SphereGeometry(0.095, 12, 10), am, 0, -0.47, 0);
+            part(p, cyl(0.075, 0.085, 0.46, 10), am, 0, -0.22, 0);
+            part(p, sph(0.095, 12, 10), am, 0, -0.47, 0);
             p.rotation.z = 0.25 * side;
             return p;
           }
           var lArm = arm(1), rArm = arm(-1);
           var head = new THREE.Group(); head.position.set(0, 1.56, 0); bodyG.add(head);
-          part(head, new THREE.SphereGeometry(0.335, 22, 18), fur, 0, 0, 0);
+          part(head, sph(0.335, 22, 18), fur, 0, 0, 0);
           if (kind === "panda") {
-            part(head, new THREE.SphereGeometry(0.085, 10, 8), earMat, 0.13, 0.05, 0.27, 1, 1.25, 0.5);
-            part(head, new THREE.SphereGeometry(0.085, 10, 8), earMat, -0.13, 0.05, 0.27, 1, 1.25, 0.5);
+            part(head, sph(0.085, 10, 8), earMat, 0.13, 0.05, 0.27, 1, 1.25, 0.5);
+            part(head, sph(0.085, 10, 8), earMat, -0.13, 0.05, 0.27, 1, 1.25, 0.5);
           }
-          part(head, new THREE.SphereGeometry(0.15, 14, 12), belly, 0, -0.09, 0.24, 1.25, 0.82, 0.9);
-          part(head, new THREE.SphereGeometry(0.05, 10, 8), noseM, 0, -0.03, 0.385, 1.25, 0.8, 0.7);
-          part(head, new THREE.SphereGeometry(0.046, 10, 8), dark, 0.125, 0.07, 0.295);
-          part(head, new THREE.SphereGeometry(0.046, 10, 8), dark, -0.125, 0.07, 0.295);
+          part(head, sph(0.15, 14, 12), belly, 0, -0.09, 0.24, 1.25, 0.82, 0.9);
+          part(head, sph(0.05, 10, 8), noseM, 0, -0.03, 0.385, 1.25, 0.8, 0.7);
+          part(head, sph(0.046, 10, 8), dark, 0.125, 0.07, 0.295);
+          part(head, sph(0.046, 10, 8), dark, -0.125, 0.07, 0.295);
           if (kind === "rabbit") {
             [-1, 1].forEach(function (s) {
               var e = new THREE.Group(); e.position.set(0.15 * s, 0.26, 0); e.rotation.z = -0.16 * s; head.add(e);
-              part(e, new THREE.CylinderGeometry(0.075, 0.095, 0.52, 10), fur, 0, 0.26, 0, 1, 1, 0.55);
-              part(e, new THREE.CylinderGeometry(0.04, 0.05, 0.36, 8), earMat, 0, 0.24, 0.045, 1, 1, 0.4);
+              part(e, cyl(0.075, 0.095, 0.52, 10), fur, 0, 0.26, 0, 1, 1, 0.55);
+              part(e, cyl(0.04, 0.05, 0.36, 8), earMat, 0, 0.24, 0.045, 1, 1, 0.4);
             });
           } else if (kind === "cat" || kind === "fox") { // pointed ears — the fox's are taller, with dark tips
             var earH = kind === "fox" ? 0.44 : 0.30;
             [-1, 1].forEach(function (s) {
-              part(head, new THREE.ConeGeometry(0.13, earH, 12), fur, 0.20 * s, 0.30 + earH / 2, 0);
-              part(head, new THREE.ConeGeometry(0.07, earH * 0.55, 10), earMat, 0.20 * s, 0.28 + earH / 2, 0.045);
+              part(head, cone(0.13, earH, 12), fur, 0.20 * s, 0.30 + earH / 2, 0);
+              part(head, cone(0.07, earH * 0.55, 10), earMat, 0.20 * s, 0.28 + earH / 2, 0.045);
             });
           } else {
             [-1, 1].forEach(function (s) {
-              part(head, new THREE.SphereGeometry(0.115, 12, 10), earMat, 0.24 * s, 0.27, 0);
+              part(head, sph(0.115, 12, 10), earMat, 0.24 * s, 0.27, 0);
             });
           }
           var tail = new THREE.Group(); tail.position.set(0, 0.82, -0.34); bodyG.add(tail);
           if (kind === "cat") {
-            part(tail, new THREE.SphereGeometry(0.09, 10, 8), fur, 0, 0.05, -0.08);
-            part(tail, new THREE.SphereGeometry(0.08, 10, 8), fur, 0, 0.20, -0.13);
-            part(tail, new THREE.SphereGeometry(0.07, 10, 8), fur, 0, 0.34, -0.10);
+            part(tail, sph(0.09, 10, 8), fur, 0, 0.05, -0.08);
+            part(tail, sph(0.08, 10, 8), fur, 0, 0.20, -0.13);
+            part(tail, sph(0.07, 10, 8), fur, 0, 0.34, -0.10);
           } else if (kind === "fox") { // big bushy tail sweeping up, cream tip
-            part(tail, new THREE.SphereGeometry(0.13, 12, 10), fur, 0, 0.06, -0.10, 1, 1.1, 1.2);
-            part(tail, new THREE.SphereGeometry(0.155, 12, 10), fur, 0, 0.22, -0.17, 1, 1.15, 1.15);
-            part(tail, new THREE.SphereGeometry(0.125, 12, 10), belly, 0, 0.40, -0.15, 1, 1.1, 1.1);
+            part(tail, sph(0.13, 12, 10), fur, 0, 0.06, -0.10, 1, 1.1, 1.2);
+            part(tail, sph(0.155, 12, 10), fur, 0, 0.22, -0.17, 1, 1.15, 1.15);
+            part(tail, sph(0.125, 12, 10), belly, 0, 0.40, -0.15, 1, 1.1, 1.1);
           } else {
-            part(tail, new THREE.SphereGeometry(0.10, 10, 8), kind === "bear" ? belly : fur, 0, 0.02, -0.05);
+            part(tail, sph(0.10, 10, 8), kind === "bear" ? belly : fur, 0, 0.02, -0.05);
           }
           return { root: root, bodyG: bodyG, head: head, lArm: lArm, rArm: rArm, lLeg: lLeg, rLeg: rLeg, tail: tail };
         }
@@ -1066,14 +1118,14 @@
         function createFigure(rec) {
           if (rec.fig || threeState !== "ready" || !T) return null;
           var mats = [];
-          var built = buildAnimal(animalKindFor(rec.key), mats);
+          var built = buildAnimal(animalKindFor(rec.key), mats, !!(rec.spot && rec.spot.low));
           var group = new THREE.Group();
           group.add(built.root);
           group.rotation.y = Math.random() * Math.PI * 2 - Math.PI; // start facing a random direction, not the front
           T.scene.add(group);
 
           var shadow = new THREE.Mesh(
-            new THREE.CircleGeometry(0.42, 20),
+            gCircle(0.42, 20),
             new THREE.MeshBasicMaterial({ color: 0x0a0214, transparent: true, opacity: 0.4, depthWrite: false })
           );
           shadow.rotation.x = -Math.PI / 2;
@@ -1082,7 +1134,7 @@
           // Coloured spotlight pool under the figure — lights up (and
           // slowly cycles colour) while this figure dances on stage.
           var glow = new THREE.Mesh(
-            new THREE.CircleGeometry(0.62, 24),
+            gCircle(0.62, 24),
             new THREE.MeshBasicMaterial({ color: 0xffcc66, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })
           );
           glow.rotation.x = -Math.PI / 2;
@@ -1151,9 +1203,10 @@
           fig.sy = seg.from.y + (seg.to.y - seg.from.y) * k;
           fig.sh = seg.from.h + (seg.to.h - seg.from.h) * k;
           var wf = screenToGround(seg.from.x, seg.from.y);
+          var wfx = wf ? wf.x : 0, wfz = wf ? wf.z : 0;
           var wt = screenToGround(seg.to.x, seg.to.y);
           if (wf && wt) {
-            var dx = wt.x - wf.x, dz = wt.z - wf.z;
+            var dx = wt.x - wfx, dz = wt.z - wfz;
             if (dx * dx + dz * dz > 0.0001) {
               var target = Math.atan2(dx, dz);
               fig.group.rotation.y = angleLerp(fig.group.rotation.y, target, Math.min(1, dt * 7));
@@ -1476,7 +1529,7 @@
             onThreeFailed();
             return;
           }
-          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.2)); // capped low: 50 figures must stay smooth on mid-range phones
           renderer.setClearColor(0x000000, 0);
 
           var scene = new THREE.Scene();
@@ -1891,6 +1944,27 @@
           var name = SAMPLE[sampleIdx++ % SAMPLE.length];
           handleEvent({ type: "join", user: "test" + (++testSeq) + "_" + name, nickname: name });
         });
+        document.getElementById("testFillBtn").addEventListener("click", function () {
+          startMusic();
+          var guard = 0;
+          while (memberOrder.length < MAX_CROWD && guard++ < MAX_CROWD + 5) {
+            var nm = SAMPLE[sampleIdx++ % SAMPLE.length];
+            handleEvent({ type: "join", user: "test" + (++testSeq) + "_" + nm, nickname: nm });
+          }
+        });
+        // Test hook: lets the build audit spawn/inspect the crowd programmatically.
+        window.__giftDance = {
+          count: function () { return memberOrder.length; },
+          figs: function () { return activeFigs.length; },
+          join: function (n) {
+            var g = 0;
+            while (memberOrder.length < MAX_CROWD && g++ < (n || MAX_CROWD)) {
+              var nm2 = SAMPLE[sampleIdx++ % SAMPLE.length];
+              handleEvent({ type: "join", user: "test" + (++testSeq) + "_" + nm2, nickname: nm2 });
+            }
+            return memberOrder.length;
+          }
+        };
         document.getElementById("testGiftBtn").addEventListener("click", function () {
           startMusic();
           if (!memberOrder.length) {
