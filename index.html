@@ -98,6 +98,104 @@
       @keyframes glowPulse { from { transform: translate(-50%, -50%) scale(.94); } to { transform: translate(-50%, -50%) scale(1.05); } }
       @keyframes glowHue { from { filter: hue-rotate(-45deg); } to { filter: hue-rotate(55deg); } }
 
+      /* ---------- Disco ball: ROTATING light ----------
+         The ball itself is part of the backdrop photo (centre, ~50.5% /
+         20.6%). These overlays make its light feel alive and spinning:
+         two wide soft conic washes turning in opposite directions from
+         the ball, three rings of small mirror spots orbiting the ball
+         (twinkling as they go, reaching the upper walls and the floor),
+         a pulsing halo, and a bright glint that keeps circling the ball.
+         Runs always; party mode makes it brighter and faster. */
+      .disco-fx {
+        position: absolute; inset: 0; z-index: 3; pointer-events: none;
+        overflow: hidden; mix-blend-mode: screen; opacity: .8;
+        transition: opacity .6s ease;
+        --ball-x: 50.5%; --ball-y: 20.6%;
+      }
+      .stage.party-on .disco-fx { opacity: 1; }
+      .disco-wash {
+        position: absolute; left: var(--ball-x); top: var(--ball-y);
+        border-radius: 50%; will-change: transform;
+        transform: translate(-50%, -50%);
+      }
+      .disco-wash.w1 {
+        width: 175%; aspect-ratio: 1;
+        background: conic-gradient(from 0deg,
+          transparent 0deg, rgba(255,80,180,.13) 34deg, transparent 78deg,
+          transparent 128deg, rgba(70,200,255,.11) 168deg, transparent 214deg,
+          transparent 262deg, rgba(255,205,80,.12) 302deg, transparent 344deg);
+        animation: discoSpin 26s linear infinite;
+      }
+      .disco-wash.w2 {
+        width: 135%; aspect-ratio: 1;
+        background: conic-gradient(from 120deg,
+          transparent 0deg, rgba(140,255,170,.10) 30deg, transparent 70deg,
+          transparent 150deg, rgba(200,140,255,.11) 190deg, transparent 236deg,
+          transparent 285deg, rgba(255,255,255,.08) 318deg, transparent 352deg);
+        animation: discoSpinRev 34s linear infinite;
+      }
+      @keyframes discoSpin { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
+      @keyframes discoSpinRev { from { transform: translate(-50%, -50%) rotate(360deg); } to { transform: translate(-50%, -50%) rotate(0deg); } }
+      .stage.party-on .disco-wash.w1 { animation-duration: 15s; }
+      .stage.party-on .disco-wash.w2 { animation-duration: 20s; }
+      /* Orbit rings of mirror spots around the ball */
+      .orbit {
+        position: absolute; left: var(--ball-x); top: var(--ball-y);
+        aspect-ratio: 1; will-change: transform;
+        transform: translate(-50%, -50%);
+      }
+      .orbit.o1 { width: 78%;  animation: discoSpin 19s linear infinite; }
+      .orbit.o2 { width: 128%; animation: discoSpinRev 27s linear infinite; }
+      .orbit.o3 { width: 188%; animation: discoSpin 38s linear infinite; }
+      .stage.party-on .orbit.o1 { animation-duration: 11s; }
+      .stage.party-on .orbit.o2 { animation-duration: 16s; }
+      .stage.party-on .orbit.o3 { animation-duration: 23s; }
+      .disco-dot {
+        position: absolute; border-radius: 50%;
+        transform: translate(-50%, -50%);
+        filter: blur(.6px); will-change: transform, opacity;
+        animation: dotTwinkle 2.6s ease-in-out infinite alternate;
+      }
+      @keyframes dotTwinkle {
+        from { opacity: .08; transform: translate(-50%, -50%) scale(.55); }
+        to   { opacity: .95; transform: translate(-50%, -50%) scale(1.15); }
+      }
+      /* Halo + circling glint ON the ball itself */
+      .disco-glow {
+        position: absolute; left: var(--ball-x); top: var(--ball-y);
+        width: 34%; aspect-ratio: 1; border-radius: 50%;
+        transform: translate(-50%, -50%);
+        background: radial-gradient(circle at center, rgba(255,240,200,.34) 0%, rgba(255,150,230,.16) 42%, transparent 68%);
+        animation: ballGlow 3.4s ease-in-out infinite alternate;
+        will-change: transform, opacity;
+      }
+      @keyframes ballGlow {
+        from { opacity: .55; transform: translate(-50%, -50%) scale(.92); }
+        to   { opacity: 1;   transform: translate(-50%, -50%) scale(1.1); }
+      }
+      .stage.party-on .disco-glow { animation-duration: 1.7s; }
+      .disco-ball-fx {
+        position: absolute; left: var(--ball-x); top: var(--ball-y);
+        width: 19.5%; aspect-ratio: 1; border-radius: 50%;
+        transform: translate(-50%, -50%); overflow: hidden;
+      }
+      @keyframes glintSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+      @keyframes glintSpinRev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+      .disco-ball-fx .glint {
+        position: absolute; inset: -22%; border-radius: 50%; will-change: transform;
+        background: conic-gradient(from 0deg,
+          transparent 0deg, transparent 62%, rgba(255,255,255,.6) 76%,
+          rgba(160,230,255,.25) 84%, transparent 96%);
+        animation: glintSpin 6.5s linear infinite;
+      }
+      .disco-ball-fx .glint.g2 {
+        background: conic-gradient(from 180deg,
+          transparent 0deg, transparent 68%, rgba(255,210,240,.45) 82%, transparent 97%);
+        animation: glintSpinRev 9.5s linear infinite;
+      }
+      .stage.party-on .disco-ball-fx .glint { animation-duration: 3.8s; }
+      .stage.party-on .disco-ball-fx .glint.g2 { animation-duration: 5.6s; }
+
       /* ---------- Name tags: name pill over each head ---------- */
       #tags { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
       .tag {
@@ -235,6 +333,16 @@
         /* Lights keep a slow, gentle sway (no strobing, no fast sweeps) */
         .beam { animation: swaySlow 10s ease-in-out infinite alternate; }
         .pool { animation: none; }
+        /* Disco light still rotates — just far slower and gentler */
+        .disco-wash.w1 { animation-duration: 80s; }
+        .disco-wash.w2 { animation-duration: 100s; }
+        .orbit.o1 { animation-duration: 60s; }
+        .orbit.o2 { animation-duration: 80s; }
+        .orbit.o3 { animation-duration: 110s; }
+        .disco-ball-fx .glint { animation-duration: 22s; }
+        .disco-ball-fx .glint.g2 { animation-duration: 30s; }
+        .disco-glow { animation-duration: 7s; }
+        .disco-dot { animation-duration: 5s; }
         .dot.connecting, .dot.waiting { animation: none; }
         @keyframes swaySlow { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
       }
@@ -250,6 +358,15 @@
         <div class="pool p1"></div><div class="pool p2"></div><div class="pool p3"></div>
       </div>
       <div class="floor-glow" aria-hidden="true"></div>
+      <div class="disco-fx" aria-hidden="true">
+        <div class="disco-wash w1"></div>
+        <div class="disco-wash w2"></div>
+        <div class="orbit o1"></div>
+        <div class="orbit o2"></div>
+        <div class="orbit o3"></div>
+        <div class="disco-glow"></div>
+        <div class="disco-ball-fx"><div class="glint"></div><div class="glint g2"></div></div>
+      </div>
 
       <canvas id="gl"></canvas>
       <div id="tags"></div>
@@ -506,6 +623,35 @@
             (function (node) { setTimeout(function () { node.remove(); }, 1600); })(s);
           }
         }
+        /* Mirror-ball spots: fill the three orbit rings with small soft
+           dots. Each ring rotates (CSS), so the dots circle the ball and
+           sweep across the walls and floor; each dot twinkles on its own
+           timing. Deterministic placement so every load looks the same. */
+        (function buildDiscoDots() {
+          var COLORS = ["#ffffff", "#ffd7f2", "#bdeaff", "#fff3b0", "#c9ffd9", "#e6ccff", "#ffc4d6"];
+          var rings = stage.querySelectorAll(".orbit");
+          var counts = [9, 12, 14];
+          var seed = 1234567;
+          function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+          for (var r = 0; r < rings.length; r++) {
+            var n = counts[r] || 10;
+            for (var i = 0; i < n; i++) {
+              var ang = (i / n) * Math.PI * 2 + rnd() * 0.5;
+              var rad = 36 + rnd() * 13; // % of ring radius from its centre
+              var d = document.createElement("span");
+              d.className = "disco-dot";
+              var sz = 5 + rnd() * 7;
+              d.style.width = sz + "px";
+              d.style.height = sz + "px";
+              d.style.left = (50 + Math.cos(ang) * rad) + "%";
+              d.style.top = (50 + Math.sin(ang) * rad) + "%";
+              d.style.background = "radial-gradient(circle at center, " + COLORS[Math.floor(rnd() * COLORS.length)] + " 0%, transparent 72%)";
+              d.style.animationDuration = (1.7 + rnd() * 1.9) + "s";
+              d.style.animationDelay = (-rnd() * 3) + "s";
+              rings[r].appendChild(d);
+            }
+          }
+        })();
         if (!reduceMotion) { // disco-ball twinkles drifting over the top of the hall
           setInterval(function () {
             if (document.hidden || burstsEl.children.length > 60) return;
