@@ -48,7 +48,6 @@
       .beams {
         position: absolute; inset: 0; z-index: 2; pointer-events: none;
         overflow: hidden; mix-blend-mode: screen; opacity: .8;
-        transition: opacity .6s ease;
       }
       .stage.party-on .beams { opacity: 1; }
       .beam {
@@ -92,7 +91,6 @@
         transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
         background: radial-gradient(ellipse at center, rgba(255,80,180,.30) 0%, rgba(90,160,255,.14) 52%, transparent 72%);
         opacity: .55; animation: glowPulse 3.2s ease-in-out infinite alternate, glowHue 9s ease-in-out infinite alternate;
-        transition: opacity .6s ease;
       }
       .stage.party-on .floor-glow { opacity: 1; animation-duration: 1.1s, 3.6s; }
       @keyframes glowPulse { from { transform: translate(-50%, -50%) scale(.94); } to { transform: translate(-50%, -50%) scale(1.05); } }
@@ -109,7 +107,6 @@
       .disco-fx {
         position: absolute; inset: 0; z-index: 3; pointer-events: none;
         overflow: hidden; mix-blend-mode: screen; opacity: .8;
-        transition: opacity .6s ease;
         --ball-x: 50.5%; --ball-y: 20.6%;
       }
       .stage.party-on .disco-fx { opacity: 1; }
@@ -966,6 +963,10 @@
             mats: mats, modelH: MODEL_H, parts: built,
             phase: "crowd", t: 0, opacity: 1,
             animT: Math.random() * 10, seed: Math.random() * Math.PI * 2,
+            routine: -1, rollAt: 0, armPat: 1, armPatEnd: 0,
+            spinP: -1, spinDir: 1, nextSpin: 4 + Math.random() * 12,
+            energy: 0.85 + Math.random() * 0.35,
+            beatOff: Math.floor(Math.random() * 4) + Math.random() * 0.12,
             sx: rec.spot.x, sy: rec.spot.feetY, sh: rec.spot.h,
             path: null, pathIdx: 0, segT: 0, segDur: 0, pathTotal: 0, pathDurTotal: 0,
             dur: 12, danceEnd: 0
@@ -1045,36 +1046,185 @@
           return a + d * t;
         }
 
-        /* Procedural animal animation: bounce on the beat, arms wave
-           (both up on stage, swaying at the sides in the crowd), legs
-           swing while walking to and from the stage. */
+        /* ================================================================
+           FULL-BODY PARTY CHOREOGRAPHY — everything is driven off one
+           beat clock (the background track is 144 BPM, ~0.417s/beat).
+           Every figure runs its own routine (groove step-touch, hip
+           sway, bouncy knee-lifts, party kicks/spins), re-rolled every
+           8–16 beats and never matching its nearest neighbours, with
+           its own beat offset and energy. Legs move INDEPENDENTLY:
+           one leg steps / lifts / kicks while the other stays planted,
+           and the hips shift onto the standing leg with a counter-lean
+           so the weight transfer reads as real dancing. Arm patterns
+           (hands up, alternate swings, claps, points, elbow pumps,
+           side waves) re-roll every 2–4 beats. Stage dancers get the
+           same system at higher energy, with hops and more spins.
+           ================================================================ */
+        var BEAT = 60 / 144; // seconds per beat at 144 BPM
+        function damp(cur, target, lambda, dt) {
+          return cur + (target - cur) * Math.min(1, lambda * dt);
+        }
+        var ROUTINE_ARMS = [
+          [1, 4, 0],   // groove: alternate swings, elbow pumps, hands up
+          [5, 0, 1],   // sway: side waves, hands up, gentle swings
+          [2, 3, 4],   // bounce: claps, points, elbow pumps
+          [0, 3, 2, 1] // party: hands up, points, claps, swings
+        ];
+        function pickRoutine(fig) {
+          var others = [];
+          for (var i = 0; i < activeFigs.length; i++) {
+            var f = activeFigs[i];
+            if (f === fig) continue;
+            others.push({ d: Math.abs(f.sx - fig.sx) + Math.abs(f.sy - fig.sy), r: f.routine });
+          }
+          others.sort(function (a, b) { return a.d - b.d; });
+          var near = {};
+          for (var j = 0; j < Math.min(2, others.length); j++) if (others[j].r >= 0) near[others[j].r] = true;
+          var cand = [], r;
+          for (r = 0; r < 4; r++) if (r !== fig.routine && !near[r]) cand.push(r);
+          if (!cand.length) for (r = 0; r < 4; r++) if (r !== fig.routine) cand.push(r);
+          if (!cand.length) cand = [0, 1, 2, 3];
+          return cand[Math.floor(Math.random() * cand.length)];
+        }
+
         function animateAnimal(fig, dt) {
           var P = fig.parts;
           if (!P) return;
-          var mode = fig.phase === "dance" ? "dance" : (fig.phase === "walkOut" || fig.phase === "walkBack") ? "walk" : "crowd";
-          var speed = mode === "dance" ? 7.2 : mode === "walk" ? 8.5 : 4.2;
           fig.animT += dt;
-          var t = fig.animT * speed + fig.seed;
-          var bounce = mode === "dance" ? 0.085 : mode === "walk" ? 0.03 : 0.035;
-          P.bodyG.position.y = Math.abs(Math.sin(t)) * bounce;
-          P.bodyG.rotation.z = Math.sin(t * 0.5) * (mode === "dance" ? 0.07 : 0.04);
-          P.head.rotation.z = Math.sin(t * 0.5 + 0.6) * 0.09;
-          P.tail.rotation.y = Math.sin(t * 0.8) * 0.5;
-          if (mode === "walk") {
-            var sw = Math.sin(t) * 0.55;
-            P.lLeg.rotation.x = sw; P.rLeg.rotation.x = -sw;
-            P.lArm.rotation.x = -sw * 0.8; P.rArm.rotation.x = sw * 0.8;
+          var mode = fig.phase === "dance" ? "dance" : (fig.phase === "walkOut" || fig.phase === "walkBack") ? "walk" : "crowd";
+          P.tail.rotation.y = Math.sin(fig.animT * 6 + fig.seed) * 0.5;
+
+          if (mode === "walk") { // alternating leg swings, arms counter-swing
+            fig.spinP = -1; P.root.rotation.y = 0;
+            var wt = fig.animT * 8.5 + fig.seed;
+            var wsw = Math.sin(wt) * 0.55;
+            P.bodyG.position.y = Math.abs(Math.sin(wt)) * 0.03;
+            P.bodyG.position.x = 0;
+            P.bodyG.rotation.z = Math.sin(wt * 0.5) * 0.03;
+            P.bodyG.scale.set(1, 1, 1);
+            P.lLeg.rotation.x = wsw; P.rLeg.rotation.x = -wsw;
+            P.lLeg.rotation.z = 0; P.rLeg.rotation.z = 0;
+            P.lArm.rotation.x = -wsw * 0.8; P.rArm.rotation.x = wsw * 0.8;
             P.lArm.rotation.z = 0.25; P.rArm.rotation.z = -0.25;
-          } else {
-            var sway = Math.sin(t) * (mode === "dance" ? 0.18 : 0.05);
-            P.lLeg.rotation.x = sway; P.rLeg.rotation.x = -sway;
-            P.lArm.rotation.x = 0; P.rArm.rotation.x = 0;
-            if (mode === "dance") {
-              P.lArm.rotation.z = 2.55 + Math.sin(t) * 0.5;
-              P.rArm.rotation.z = -2.55 + Math.sin(t + Math.PI) * 0.5;
-            } else {
-              P.lArm.rotation.z = 0.55 + Math.sin(t) * 0.3;
-              P.rArm.rotation.z = -0.55 - Math.sin(t + Math.PI) * 0.3;
+            P.head.rotation.z = Math.sin(wt * 0.5 + 0.6) * 0.05;
+            P.head.rotation.x = 0;
+            return;
+          }
+
+          var stageMode = mode === "dance";
+          var A = fig.energy * (stageMode ? 1.3 : 0.85); // amplitude scale
+          var gb = elapsed / BEAT;                        // global beat clock
+          var lb = gb + fig.beatOff;                      // this figure's beat clock
+          var beatIdx = Math.floor(lb);
+          var frac = lb - beatIdx;
+          var cyc = ((beatIdx % 4) + 4) % 4;               // beat inside the bar
+          var pulse = Math.pow(1 - frac, 2);              // sharp accent ON the beat
+          var liftCurve = Math.sin(Math.PI * Math.min(1, frac * 1.12)); // foot rises & lands inside one beat
+
+          // Routine re-roll every 8–16 beats, never matching the neighbours
+          if (fig.routine < 0 || gb >= fig.rollAt) {
+            fig.routine = pickRoutine(fig);
+            fig.rollAt = gb + 8 + Math.floor(Math.random() * 3) * 4;
+            fig.armPatEnd = 0;
+          }
+          // Arm pattern re-roll every 2–4 beats, from the routine's vocabulary
+          if (lb >= fig.armPatEnd) {
+            var vocab = ROUTINE_ARMS[fig.routine];
+            var np = vocab[Math.floor(Math.random() * vocab.length)];
+            if (np === fig.armPat && vocab.length > 1) np = vocab[(vocab.indexOf(np) + 1) % vocab.length];
+            fig.armPat = np;
+            fig.armPatEnd = lb + 2 + Math.floor(Math.random() * 3);
+          }
+
+          /* ---- Legs: fully independent. lLift/rLift = how high that
+             foot leaves the ground this beat; lOut/rOut = sideways
+             step-out; hipX = weight shift onto the standing leg. ---- */
+          var lLift = 0, rLift = 0, lOut = 0, rOut = 0, hipX = 0, lPow = 0.62, rPow = 0.62;
+          var swayPh = Math.sin(Math.PI * lb);
+          if (fig.routine === 0) {            // groove: step-touch, L out, together, R out, together
+            if (cyc === 0) { lLift = liftCurve; lOut = 0.4 * liftCurve; hipX = -lLift; }
+            else if (cyc === 2) { rLift = liftCurve; rOut = 0.4 * liftCurve; hipX = rLift; }
+            else hipX = swayPh * 0.35;
+          } else if (fig.routine === 1) {     // sway: heel taps, feet mostly planted, hips do the work
+            if (beatIdx % 2 === 0) lLift = liftCurve * 0.3; else rLift = liftCurve * 0.3;
+            hipX = swayPh * 1.0;
+          } else if (fig.routine === 2) {     // bounce: alternating high knee lifts
+            lPow = rPow = 1.05;
+            if (beatIdx % 2 === 0) { lLift = liftCurve; hipX = -0.55 * liftCurve; }
+            else { rLift = liftCurve; hipX = 0.55 * liftCurve; }
+          } else {                            // party: kicks on 1 & 3, quick steps between
+            if (cyc === 0) { lLift = Math.pow(liftCurve, 0.55) * 1.2; lPow = 1.3; hipX = -0.4; }
+            else if (cyc === 2) { rLift = Math.pow(liftCurve, 0.55) * 1.2; rPow = 1.3; hipX = 0.4; }
+            else if (cyc === 1) { rLift = liftCurve * 0.7; rOut = 0.32 * liftCurve; hipX = 0.5 * liftCurve; }
+            else { lLift = liftCurve * 0.7; lOut = 0.32 * liftCurve; hipX = -0.5 * liftCurve; }
+          }
+          // While hopping (stage), both feet tuck up together
+          var jump = 0;
+          if (stageMode && cyc === 0) jump = Math.sin(Math.PI * Math.min(1, frac * 1.05)) * 0.13 * A;
+          else if (stageMode && fig.routine === 3 && cyc === 2) jump = Math.sin(Math.PI * Math.min(1, frac * 1.05)) * 0.09 * A;
+          if (jump > 0.02) { lLift = Math.max(lLift, 0.45); rLift = Math.max(rLift, 0.45); }
+
+          P.lLeg.rotation.x = damp(P.lLeg.rotation.x, -lLift * lPow * A, 24, dt);
+          P.rLeg.rotation.x = damp(P.rLeg.rotation.x, -rLift * rPow * A, 24, dt);
+          P.lLeg.rotation.z = damp(P.lLeg.rotation.z, lOut * A, 18, dt);
+          P.rLeg.rotation.z = damp(P.rLeg.rotation.z, -rOut * A, 18, dt);
+
+          /* ---- Body: bounce on the beat with a squash on landing,
+             hips shift onto the standing leg, torso counter-leans
+             and rolls against the hips. ---- */
+          var bobY = Math.sin(Math.PI * frac) * 0.05 * A - 0.028 * pulse * A + jump;
+          P.bodyG.position.y = damp(P.bodyG.position.y, bobY, 28, dt);
+          P.bodyG.position.x = damp(P.bodyG.position.x, hipX * 0.055 * A, 14, dt);
+          var roll = fig.routine === 1 ? Math.sin(Math.PI * lb) * 0.07 : Math.sin(Math.PI * lb * 0.5) * 0.025;
+          P.bodyG.rotation.z = damp(P.bodyG.rotation.z, hipX * 0.085 * A + roll, 12, dt);
+          var sq = 1 - 0.055 * pulse * A;
+          P.bodyG.scale.set(1 + 0.03 * pulse * A, sq, 1 + 0.03 * pulse * A);
+
+          /* ---- Head: bob & tilt with the groove, countering the torso ---- */
+          P.head.rotation.z = damp(P.head.rotation.z, -P.bodyG.rotation.z * 0.7 + Math.sin(Math.PI * lb + 0.7) * 0.07 * A, 12, dt);
+          P.head.rotation.x = damp(P.head.rotation.x, Math.sin(2 * Math.PI * lb) * 0.06 * A - (jump > 0.03 ? 0.12 : 0), 12, dt);
+
+          /* ---- Arms: pattern vocabulary, re-rolled every 2–4 beats ---- */
+          var lz = 0.3, rz = -0.3, lx = 0, rx = 0;
+          var w2 = Math.sin(2 * Math.PI * lb);
+          if (fig.armPat === 0) {          // both hands up, waving
+            lz = 2.55 + w2 * 0.3 * A; rz = -2.55 - Math.sin(2 * Math.PI * lb + 0.9) * 0.3 * A;
+          } else if (fig.armPat === 1) {   // alternate arm swings
+            lx = w2 * 0.85 * A; rx = -w2 * 0.85 * A; lz = 0.75 + w2 * 0.12; rz = -0.75 + w2 * 0.12;
+          } else if (fig.armPat === 2) {   // claps in front, hands meet on the beat
+            lx = rx = -1.3 - 0.3 * pulse * A; lz = 0.6 - 0.34 * pulse; rz = -0.6 + 0.34 * pulse;
+          } else if (fig.armPat === 3) {   // pointing: one arm up, other down, swap every 2 beats
+            if (Math.floor(lb / 2) % 2 === 0) { lz = 2.95; lx = -0.15; rz = -0.3; rx = 0.25; }
+            else { rz = -2.95; rx = -0.15; lz = 0.3; lx = 0.25; }
+          } else if (fig.armPat === 4) {   // elbow pumps forward on the beat
+            lz = 1.15 + w2 * 0.16; rz = -1.15 - Math.sin(2 * Math.PI * lb + Math.PI) * 0.16;
+            lx = rx = -0.45 - 0.5 * pulse * A;
+          } else {                         // side wave: both arms up, swaying together
+            var wv = Math.sin(Math.PI * lb);
+            lz = 2.2 + wv * 0.45 * A; rz = -2.2 + wv * 0.45 * A;
+          }
+          P.lArm.rotation.z = damp(P.lArm.rotation.z, lz, 16, dt);
+          P.rArm.rotation.z = damp(P.rArm.rotation.z, rz, 16, dt);
+          P.lArm.rotation.x = damp(P.lArm.rotation.x, lx, 16, dt);
+          P.rArm.rotation.x = damp(P.rArm.rotation.x, rx, 16, dt);
+
+          /* ---- Spins: an occasional full 360°, more often for the
+             party routine and for stage dancers. Applied to the model
+             root so it never fights the stage-spot pinning. ---- */
+          if (fig.spinP < 0 && gb >= fig.nextSpin) {
+            fig.spinP = 0;
+            fig.spinDir = Math.random() < 0.5 ? -1 : 1;
+            fig.nextSpin = gb + (fig.routine === 3
+              ? (stageMode ? 8 : 14) + Math.random() * 8
+              : (stageMode ? 16 : 26) + Math.random() * 14);
+          }
+          if (fig.spinP >= 0) {
+            fig.spinP += dt / (BEAT * 2); // one turn over 2 beats
+            if (fig.spinP >= 1) { fig.spinP = -1; P.root.rotation.y = 0; }
+            else {
+              var sp = fig.spinP;
+              var ease = sp < 0.5 ? 2 * sp * sp : 1 - Math.pow(-2 * sp + 2, 2) / 2;
+              P.root.rotation.y = ease * Math.PI * 2 * fig.spinDir;
             }
           }
         }
@@ -1117,9 +1267,10 @@
           }
           anchorFigure(fig);
           animateAnimal(fig, dt);
-          if (fig.glow) { // spotlight pool breathes under an on-stage dancer, fades elsewhere
+          if (fig.glow) { // spotlight pool pulses ON the beat under an on-stage dancer, fades elsewhere
             var gOn = fig.phase === "dance";
-            var gTarget = gOn ? 0.30 + 0.13 * Math.sin(fig.t * 7) : 0;
+            var gPulse = Math.pow(1 - ((elapsed / BEAT) % 1), 2);
+            var gTarget = gOn ? 0.22 + 0.22 * gPulse : 0;
             fig.glow.material.opacity += (gTarget - fig.glow.material.opacity) * Math.min(1, dt * 8);
             if (gOn) fig.glow.material.color.setHSL((elapsed * 0.07 + fig.sx / 140) % 1, 0.9, 0.6);
           }
@@ -1242,15 +1393,16 @@
             lastFrame = now;
             var dt = Math.min(clock.getDelta(), 0.05);
             elapsed += dt;
-            if (T.disco) { // sweep the disco lights around the hall
+            if (T.disco) { // sweep the disco lights around the hall, pulsing ON the beat
               var party = stage.classList.contains("party-on");
+              var beatPulse = Math.pow(1 - ((elapsed / BEAT) % 1), 2);
               var spd = reduceMotion ? 0.18 : (party ? 1.15 : 0.55);
               for (var li = 0; li < T.disco.length; li++) {
                 var pl2 = T.disco[li];
                 var la = elapsed * spd + li * 2.094;
                 pl2.position.set(Math.sin(la) * 4.6, 3.1 + Math.sin(elapsed * (reduceMotion ? 0.2 : 0.9) + li * 1.7) * 0.9, -0.8 + Math.cos(la) * 2.6);
                 pl2.color.setHSL((elapsed * 0.025 + li / 3) % 1, 0.85, 0.6);
-                pl2.intensity = party ? 0.9 : 0.5;
+                pl2.intensity = (party ? 0.8 : 0.42) + beatPulse * (party ? 0.85 : 0.3);
               }
             }
             for (var i = activeFigs.length - 1; i >= 0; i--) {
@@ -1262,6 +1414,38 @@
         }
         // keep `elapsed` moving even before/without WebGL (dance timing)
         setInterval(function () { if (threeState !== "ready") elapsed += 0.25; }, 250);
+
+        /* ---------------- Beat-locked room lights ----------------
+           All light layers groove with the SAME 144 BPM clock as the
+           dancing: a sharp brightness pulse lands on every beat, and
+           colour shifts land on bar (4-beat) boundaries. The CSS
+           sweeps and the disco rotation keep moving continuously
+           between beats — only the accents are beat-locked. Party
+           mode (someone on stage) makes every pulse stronger. */
+        var beamsEl = stage.querySelector(".beams");
+        var poolsEl = stage.querySelector(".pools");
+        var discoFxEl = stage.querySelector(".disco-fx");
+        var floorGlowEl = stage.querySelector(".floor-glow");
+        var lastBar = -1;
+        (function lightLoop() {
+          requestAnimationFrame(lightLoop);
+          var bf = elapsed / BEAT, bfr = bf - Math.floor(bf);
+          var lp = Math.pow(1 - bfr, 2.2);
+          if (reduceMotion) lp *= 0.3;
+          var party = stage.classList.contains("party-on");
+          var amp = party ? 1 : 0.45;
+          if (beamsEl) beamsEl.style.opacity = Math.min(1, 0.66 + (party ? 0.08 : 0) + 0.3 * lp * amp).toFixed(3);
+          if (poolsEl) poolsEl.style.opacity = (0.78 + 0.22 * lp * amp).toFixed(3);
+          if (discoFxEl) discoFxEl.style.opacity = Math.min(1, 0.68 + 0.32 * lp * amp).toFixed(3);
+          if (floorGlowEl) floorGlowEl.style.opacity = Math.min(1, (party ? 0.76 : 0.46) + 0.24 * lp * amp).toFixed(3);
+          var bar = Math.floor(bf / 4);
+          if (bar !== lastBar) { // colour changes land on bar boundaries
+            lastBar = bar;
+            var hue = (bar * 53) % 360;
+            if (beamsEl) beamsEl.style.filter = "hue-rotate(" + hue + "deg)";
+            if (poolsEl) poolsEl.style.filter = "hue-rotate(" + ((hue + 60) % 360) + "deg)";
+          }
+        })();
 
         initThree();
 
