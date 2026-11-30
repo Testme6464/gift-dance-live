@@ -356,11 +356,11 @@
       .btn.music-on { background: linear-gradient(90deg, #b81d5f, #c96a12); border-color: #ffe066; color: #fff6d8; }
 
       /* ---------- VIP settings (panel) ---------- */
-      .vip-settings {
+      .vip-settings, .test-settings {
         margin-top: 12px; padding-top: 12px;
         border-top: 1px dashed rgba(255,150,220,.35);
       }
-      .vip-settings .hint, .song-settings .hint { margin: 0 0 10px; font-size: 12px; line-height: 1.65; color: #e6d7f5; }
+      .vip-settings .hint, .song-settings .hint, .test-settings .hint { margin: 0 0 10px; font-size: 12px; line-height: 1.65; color: #e6d7f5; }
 
       /* ---------- Song changer (panel) ---------- */
       .song-settings {
@@ -561,6 +561,18 @@
           <div class="song-now">လက်ရှိ သီချင်း: <b id="songName">Monkeys Spinning Monkeys</b></div>
           <div class="row" style="margin-top:8px">
             <button class="btn ghost" id="songResetBtn" type="button">မူရင်း သီချင်း ပြန်သုံးမယ်</button>
+          </div>
+        </div>
+        <div class="test-settings">
+          <label>🧪 Test ခလုတ်များ (စမ်းသပ်ရန် — ယာယီ)</label>
+          <p class="hint">Live မချိတ်ဘဲ စမ်းကြည့်ရန် ခလုတ်များ: လူထည့်တာ၊ Gift ပေးတာ (stage တက်ကတာ)၊ VIP ဝင်တာတွေကို ဒီခလုတ်တွေနဲ့ စမ်းနိုင်ပါတယ်။</p>
+          <div class="row">
+            <button class="btn" id="testJoinBtn" type="button">👥 လူ ၁၀ ယောက် ထည့်</button>
+            <button class="btn" id="testGiftBtn" type="button">🎁 Gift ပေး (stage တက်)</button>
+          </div>
+          <div class="row">
+            <button class="btn" id="testVipBtn" type="button">⭐ VIP ဝင်</button>
+            <button class="btn danger" id="testClearBtn" type="button">🗑 အကုန် ရှင်း</button>
           </div>
         </div>
         <p class="credit">🎵 "Monkeys Spinning Monkeys" — Kevin MacLeod (incompetech.com), CC BY 4.0<br />🎵 "Cloud Dancer" — Kevin MacLeod (incompetech.com), CC BY 4.0<br />🎵 "Brain Dance" — Kevin MacLeod (incompetech.com), CC BY 4.0<br />🎵 "Laserpack" — Kevin MacLeod (incompetech.com), CC BY 4.0</p>
@@ -1441,56 +1453,91 @@
           var noseM = stdMat(0xe56b9a, mats);
           var mouthM = stdMat(0xa8445c, mats);
           var dark = stdMat(0x2b2130, mats);
+          /* The GIF sticker bunny is defined by its thick BLACK
+             outline. In 3D that is an inverted hull: a slightly
+             larger copy of each main mass, rendered BackSide in
+             near-black, so every silhouette edge gets the same dark
+             rim the sticker has. One shared material per figure, so
+             the fade-out dims the outline together with the fur. */
+          var outM = new THREE.MeshBasicMaterial({ color: 0x2a2233, side: THREE.BackSide });
+          outM.transparent = true; outM.opacity = 1; mats.push(outM);
+          function ol(mesh, k) { // add an outline hull around a part
+            var o = new THREE.Mesh(mesh.geometry, outM);
+            o.position.copy(mesh.position);
+            o.scale.set(mesh.scale.x * k, mesh.scale.y * k, mesh.scale.z * k);
+            mesh.parent.add(o);
+            return o;
+          }
           var root = new THREE.Group();
           var bodyG = new THREE.Group();
           root.add(bodyG);
-          function leg(side) { // stubby legs + feet
-            var p = new THREE.Group(); p.position.set(0.13 * side, 0.30, 0); bodyG.add(p);
-            part(p, cyl(0.065, 0.075, 0.26, 10), fur, 0, -0.13, 0);
-            part(p, sph(0.09, 12, 10), fur, 0, -0.28, 0.045, 1, 0.6, 1.5);
+          function leg(side) { // short thin legs + small feet — the GIF body under the huge head is tiny
+            var p = new THREE.Group(); p.position.set(0.115 * side, 0.30, 0); bodyG.add(p);
+            var sh = part(p, cyl(0.055, 0.066, 0.24, 10), fur, 0, -0.12, 0);
+            var ft = part(p, sph(0.082, 12, 10), fur, 0, -0.26, 0.04, 1, 0.58, 1.45);
+            ol(sh, 1.3); ol(ft, 1.12);
             return p;
           }
           var lLeg = leg(1), rLeg = leg(-1);
-          // Small round body — the oversized head is the star
-          part(bodyG, sph(0.31, 20, 16), fur, 0, 0.52, 0, 1, 1.05, 0.88);
-          part(bodyG, sph(0.21, 16, 12), belly, 0, 0.48, 0.155, 1, 1.15, 0.6);
-          function arm(side) { // stubby arms + paws
-            var p = new THREE.Group(); p.position.set(0.28 * side, 0.68, 0); bodyG.add(p);
-            part(p, cyl(0.058, 0.068, 0.30, 10), fur, 0, -0.15, 0);
-            part(p, sph(0.075, 12, 10), fur, 0, -0.32, 0);
+          // Small round body — in the GIFs the torso is barely a
+          // third of the head's width; the oversized head is the star
+          var bd = part(bodyG, sph(0.26, 20, 16), fur, 0, 0.47, 0, 0.95, 1.08, 0.82);
+          ol(bd, 1.07);
+          part(bodyG, sph(0.17, 16, 12), belly, 0, 0.44, 0.125, 1, 1.15, 0.55); // belly patch
+          function arm(side) { // thin arms + round paws
+            var p = new THREE.Group(); p.position.set(0.235 * side, 0.62, 0); bodyG.add(p);
+            var sh2 = part(p, cyl(0.05, 0.06, 0.30, 10), fur, 0, -0.15, 0);
+            var pw = part(p, sph(0.068, 12, 10), fur, 0, -0.315, 0);
+            ol(sh2, 1.32); ol(pw, 1.14);
             p.rotation.z = 0.25 * side;
             return p;
           }
           var lArm = arm(1), rArm = arm(-1);
-          /* OVERSIZED round head: diameter 1.06 ≈ 55% of the 1.92 total height */
-          var head = new THREE.Group(); head.position.set(0, 1.08, 0); bodyG.add(head);
-          part(head, sph(0.53, 24, 20), fur, 0, 0, 0);
-          part(head, sph(0.20, 16, 12), belly, 0, -0.14, 0.40, 1.3, 0.85, 0.75); // muzzle patch
-          part(head, sph(0.045, 10, 8), noseM, 0, -0.06, 0.525, 1.3, 0.8, 0.6);   // tiny pink nose
-          part(head, sph(0.034, 10, 8), mouthM, 0, -0.185, 0.50, 0.85, 1.15, 0.45); // tiny open mouth
-          // Happy closed-arc eyes: thin dark crescents (flattened spheres)
-          part(head, sph(0.055, 10, 8), dark, 0.19, 0.08, 0.47, 1.55, 0.30, 0.4);
-          part(head, sph(0.055, 10, 8), dark, -0.19, 0.08, 0.47, 1.55, 0.30, 0.4);
-          // Pink oval BLUSH marks on both cheeks
-          part(head, sph(0.095, 12, 10), blushM, 0.335, -0.10, 0.395, 1.25, 0.75, 0.35);
-          part(head, sph(0.095, 12, 10), blushM, -0.335, -0.10, 0.395, 1.25, 0.75, 0.35);
-          /* Two long upright ears with PINK inner ears. flopSide: -1 or
-             +1 folds that side's ear forward over the head (like GIF 2);
-             0 keeps both ears upright. */
+          /* OVERSIZED head — a WIDE oval, exactly like the sticker
+             (measured off the GIF frames): width ≈ 58% of the whole
+             figure's height, height ≈ 47%, centre at y 1.10 of 1.92.
+             No muzzle bulge: the GIF face is flat white with the
+             features drawn on it. */
+          var head = new THREE.Group(); head.position.set(0, 1.10, 0); bodyG.add(head);
+          var hd = part(head, sph(0.53, 24, 20), fur, 0, 0, 0, 1.05, 0.85, 0.92);
+          ol(hd, 1.05);
+          part(head, sph(0.042, 10, 8), noseM, 0, -0.04, 0.472, 1.25, 0.8, 0.55);   // tiny pink nose
+          part(head, sph(0.036, 10, 8), mouthM, 0, -0.21, 0.418, 0.9, 1.3, 0.5); // tiny open mouth
+          // Happy closed eyes: THICK short black dashes — the
+          // sticker's signature (not open eyes, not thin arcs)
+          part(head, sph(0.055, 10, 8), dark, 0.20, 0.07, 0.435, 1.5, 0.42, 0.35);
+          part(head, sph(0.055, 10, 8), dark, -0.20, 0.07, 0.435, 1.5, 0.42, 0.35);
+          // Pink oval BLUSH on both cheeks, each carrying the
+          // sticker's three white diagonal stripes
+          [-1, 1].forEach(function (s) {
+            part(head, sph(0.095, 12, 10), blushM, 0.37 * s, -0.09, 0.345, 1.3, 0.72, 0.32);
+            for (var st = -1; st <= 1; st++) {
+              var stripe = part(head, sph(0.030, 8, 6), belly, (0.37 + st * 0.052) * s, -0.09, 0.378, 0.34, 1.05, 0.18);
+              stripe.rotation.z = 0.45 * s;
+            }
+          });
+          /* Two SHORT, THICK upright ears — stubby capsules, ~21% of
+             the figure height (measured off the GIFs) — with LARGE
+             pink inner ears. flopSide: -1 or +1 folds that side's
+             ear forward over the head (like GIF 2); 0 keeps both
+             ears upright. */
           var ears = [];
           [-1, 1].forEach(function (s) {
-            var e = new THREE.Group(); e.position.set(0.20 * s, 0.38, 0); head.add(e);
-            part(e, cyl(0.085, 0.105, 0.40, 12), fur, 0, 0.20, 0, 1, 1, 0.6);
-            part(e, sph(0.085, 12, 10), fur, 0, 0.40, 0, 1, 1.15, 0.6);
-            part(e, cyl(0.045, 0.058, 0.30, 8), innerEar, 0, 0.19, 0.048, 1, 1, 0.4);
+            var e = new THREE.Group(); e.position.set(0.21 * s, 0.30, 0); head.add(e);
+            var ec = part(e, cyl(0.115, 0.128, 0.38, 12), fur, 0, 0.19, 0, 1, 1, 0.62);
+            var et = part(e, sph(0.115, 12, 10), fur, 0, 0.38, 0, 1, 1.25, 0.62);
+            ol(ec, 1.10); ol(et, 1.10);
+            part(e, cyl(0.068, 0.078, 0.28, 8), innerEar, 0, 0.18, 0.062, 1, 1, 0.4);
+            part(e, sph(0.068, 10, 8), innerEar, 0, 0.33, 0.062, 1, 1.2, 0.4);
             if (s === flopSide) { e.rotation.x = 1.55; e.rotation.z = -0.35 * s; }
-            else e.rotation.z = -0.14 * s;
+            else e.rotation.z = -0.16 * s;
             e.userData.bx = e.rotation.x; e.userData.bz = e.rotation.z;
             ears.push(e);
           });
           // Small round fluffy tail
-          var tail = new THREE.Group(); tail.position.set(0, 0.42, -0.27); bodyG.add(tail);
-          part(tail, sph(0.11, 12, 10), belly, 0, 0.02, -0.04);
+          var tail = new THREE.Group(); tail.position.set(0, 0.40, -0.235); bodyG.add(tail);
+          var tm = part(tail, sph(0.115, 12, 10), belly, 0, 0.02, -0.03);
+          ol(tm, 1.09);
           return { root: root, bodyG: bodyG, head: head, lArm: lArm, rArm: rArm, lLeg: lLeg, rLeg: rLeg, tail: tail, ears: ears };
         }
 
@@ -1530,6 +1577,8 @@
             heading: Math.random() * Math.PI * 2 - Math.PI, nextHeading: 0,
             animT: Math.random() * 10, seed: Math.random() * Math.PI * 2,
             move: -1, moveEnd: 0, moveSide: 1,
+            moveStart: Math.floor(Math.random() * MOVE_COUNT), // this figure's entry point into the 6-move cycle
+            sideBase: Math.random() < 0.5 ? -1 : 1,
             spinP: -1, spinDir: 1, nextSpin: 4 + Math.random() * 12,
             energy: 0.85 + Math.random() * 0.35,
             beatOff: Math.floor(Math.random() * 4) + Math.random() * 0.12,
@@ -1635,14 +1684,15 @@
 
         /* ================================================================
            BUNNY GIF CHOREOGRAPHY — the six dances from the host's
-           bunny GIFs, combined into one random-dancing system and
-           driven off one beat clock (the selected song's BPM). Every
-           figure independently picks a move — DAB-SWING, HIP SHAKE,
-           CUTE FINGER POSE, SLIDE STEP, FACE-FRAME SWAY or STRUT —
-           holds it 4–8 beats (stage dancers switch a bit faster),
-           then switches to a DIFFERENT random move, never matching its
-           nearest neighbours. A light whole-body bounce runs under
-           every move, and stage dancers may add an occasional spin.
+           bunny GIFs, run as ONE CONTINUOUS SEQUENCE (ဆက်တိုက်):
+           DAB-SWING → HIP SHAKE → CUTE FINGER POSE → SLIDE STEP →
+           FACE-FRAME SWAY → STRUT → back to DAB-SWING, 8 beats per
+           move, back-to-back with no gaps, driven off one beat clock
+           (the selected song's BPM). Every figure runs the same
+           sequence but starts at a different move (moveStart) on its
+           own offset beat clock (beatOff), so the crowd is never in
+           lockstep. A light whole-body bounce runs under every move,
+           and stage dancers may add an occasional spin.
            ================================================================ */
         var BEAT = 60 / 144; // seconds per beat — follows the selected song's BPM (default: Monkeys, 144)
         function damp(cur, target, lambda, dt) {
@@ -1652,22 +1702,7 @@
            0 DAB-SWING · 1 HIP SHAKE · 2 CUTE FINGER POSE ·
            3 SLIDE STEP · 4 FACE-FRAME SWAY · 5 STRUT */
         var MOVE_COUNT = 6;
-        function pickMove(fig) {
-          var others = [];
-          for (var i = 0; i < activeFigs.length; i++) {
-            var f = activeFigs[i];
-            if (f === fig) continue;
-            others.push({ d: Math.abs(f.sx - fig.sx) + Math.abs(f.sy - fig.sy), m: f.move });
-          }
-          others.sort(function (a, b) { return a.d - b.d; });
-          var near = {};
-          for (var j = 0; j < Math.min(2, others.length); j++) if (others[j].m >= 0) near[others[j].m] = true;
-          var cand = [], r;
-          for (r = 0; r < MOVE_COUNT; r++) if (r !== fig.move && !near[r]) cand.push(r);
-          if (!cand.length) for (r = 0; r < MOVE_COUNT; r++) if (r !== fig.move) cand.push(r);
-          if (!cand.length) cand = [0, 1, 2, 3, 4, 5];
-          return cand[Math.floor(Math.random() * cand.length)];
-        }
+        var MOVE_BEATS = 8; // beats per move before the sequence steps on
 
         function animateAnimal(fig, dt) {
           var P = fig.parts;
@@ -1710,14 +1745,19 @@
           var w2 = Math.sin(2 * Math.PI * lb);            // one full wave per beat
           var fast = Math.sin(4 * Math.PI * lb);          // two quick wiggles per beat
 
-          /* Move sequencer: hold each GIF move 4–8 beats (stage
-             dancers 4–6, so they switch a bit faster), then switch to
-             a DIFFERENT random move — never an immediate repeat, and
-             not the move a near neighbour is doing right now. */
-          if (fig.move < 0 || gb >= fig.moveEnd) {
-            fig.move = pickMove(fig);
-            fig.moveEnd = gb + (stageMode ? 4 + Math.floor(Math.random() * 3) : 5 + Math.floor(Math.random() * 4));
-            fig.moveSide = Math.random() < 0.5 ? -1 : 1;
+          /* Move sequencer — CONTINUOUS SEQUENCE: the current move
+             is read straight off this figure's own beat clock, so
+             the six GIF moves chain back-to-back (8 beats each,
+             1→2→3→4→5→6→1…) with no idle gap and nothing skipped.
+             moveStart shifts each figure to a different point of
+             the cycle, and the mirrored side flips on every pass
+             through the sequence. */
+          var cycPos = lb / MOVE_BEATS;
+          var cycIdx = Math.floor(cycPos);
+          var seqMove = (((cycIdx + fig.moveStart) % MOVE_COUNT) + MOVE_COUNT) % MOVE_COUNT;
+          if (seqMove !== fig.move) {
+            fig.move = seqMove;
+            fig.moveSide = (cycIdx % 2 === 0) ? fig.sideBase : -fig.sideBase;
           }
           var mv = fig.move;
 
@@ -1729,57 +1769,68 @@
           var bobMul = 1;
 
           if (mv === 0) {            /* 1 — DAB-SWING (GIF 1): one arm sweeps
-             diagonally across the face, the other arm extends out, the
-             head tilts into the sweeping arm; the dab side swaps every
-             2 beats while the body bounces side to side. */
+             diagonally up across the face, the other arm hangs bent
+             at the side, the head drops and tilts INTO the sweeping
+             arm, and the legs stand in a crossed step; the dab side
+             swaps every 2 beats while the body bounces side to side. */
             var ds = (Math.floor(lb / 2) % 2 === 0 ? 1 : -1) * fig.moveSide;
             if (ds > 0) { tLz = 2.35; tLx = -0.85; tRz = -1.15; tRx = 0.15; }
             else { tRz = -2.35; tRx = -0.85; tLz = 1.15; tLx = 0.15; }
-            hRz = -0.35 * ds; hRx = 0.10;
+            hRz = -0.38 * ds; hRx = 0.24;
+            tLLz = -0.20; tRLz = 0.20; // crossed-step legs, as in the GIF frame
             if (beatIdx % 2 === 0) tLLx = -liftCurve * 0.5; else tRLx = -liftCurve * 0.5;
             bX = sway * 0.05 * A; bRz = sway * 0.06;
-          } else if (mv === 1) {     /* 2 — HIP SHAKE (GIF 2): turned partly
-             away, bent slightly, hips/butt wiggle left-right twice per
-             beat and the fluffy tail bounces with them; the head
+          } else if (mv === 1) {     /* 2 — HIP SHAKE (GIF 2): turned
+             away, bent forward, hips/butt wiggle left-right twice
+             per beat and the round tail bounces with them; the head
              glances back over the shoulder. */
-            bRy = 2.45; bRx = 0.22;
+            bRy = 2.45; bRx = 0.30;
             bX = fast * 0.045 * A; bRz = fast * 0.10 * A;
-            tlX = Math.abs(fast) * 0.55;
-            tLz = 0.55; tRz = -0.55; tLx = 0.5; tRx = 0.5;
+            tlX = Math.abs(fast) * 0.7;
+            tLz = 0.55; tRz = -0.55; tLx = 0.65; tRx = 0.65;
             tLLx = -0.12 - pulse * 0.10; tRLx = -0.12 - pulse * 0.10;
             hRy = -1.15; hRz = fast * 0.06;
             bobMul = 0.6;
-          } else if (mv === 2) {     /* 3 — CUTE FINGER POSE (GIF 3): both
-             hands up at the mouth/cheeks wiggling tiny finger gestures,
-             side-to-side steps, head tilting cutely. */
-            var fw = Math.sin(6 * Math.PI * lb) * 0.09;
-            tLz = 1.85 + fw; tRz = -1.85 - fw; tLx = -1.15 + fw; tRx = -1.15 - fw;
-            if (sway > 0) tLLz = 0.30 * liftCurve; else tRLz = -0.30 * liftCurve;
-            if (beatIdx % 2 === 0) tLLx = -liftCurve * 0.3; else tRLx = -liftCurve * 0.3;
-            bX = sway * 0.055 * A;
-            hRz = sway * 0.30; hRx = -0.05 - pulse * 0.05;
+          } else if (mv === 2) {     /* 3 — CUTE FINGER POSE (GIF 3):
+             the whole body leans diagonally, ONE paw up at the mouth
+             wiggling a tiny finger gesture, the other arm trailing
+             down, legs crossed one over the other, head tilted
+             cutely toward the raised paw. */
+            var fw = Math.sin(6 * Math.PI * lb) * 0.10;
+            if (fig.moveSide > 0) { tRz = -1.95; tRx = -1.20 + fw; tLz = 0.55; tLx = 0.35; }
+            else { tLz = 1.95; tLx = -1.20 - fw; tRz = -0.55; tRx = 0.35; }
+            tLLz = -0.22; tRLz = 0.22; // legs crossed, as in the GIF frame
+            tRLx = -0.18;
+            bRz = 0.15 * fig.moveSide + sway * 0.03; bX = sway * 0.03 * A;
+            hRz = 0.30 * fig.moveSide; hRx = -0.05 - pulse * 0.05;
           } else if (mv === 3) {     /* 4 — SLIDE STEP (GIF 4): sideways
-             moonwalk glide over 2 beats, body leaning into the slide,
-             one hand raised beside the face. */
+             glide over 2 beats, body leaning into the slide, feet
+             scissoring, one hand raised beside the head WAVING. */
             var glide = Math.sin(Math.PI * lb);
             bX = glide * 0.11 * A; bRz = glide * 0.10;
             tLLx = glide * 0.55; tRLx = -glide * 0.55;
-            if (fig.moveSide > 0) { tRz = -2.5; tRx = fast * 0.18; tLz = 0.5; tLx = glide * 0.4; }
-            else { tLz = 2.5; tLx = fast * 0.18; tRz = -0.5; tRx = glide * 0.4; }
+            tLLz = -0.26 * glide; tRLz = 0.26 * glide;
+            if (fig.moveSide > 0) { tRz = -2.5; tRx = -0.45 + fast * 0.32; tLz = 0.5; tLx = glide * 0.4; }
+            else { tLz = 2.5; tLx = -0.45 - fast * 0.32; tRz = -0.5; tRx = glide * 0.4; }
             hRz = -glide * 0.10; hRx = 0.06;
             bobMul = 0.55;
           } else if (mv === 4) {     /* 5 — FACE-FRAME SWAY (GIF 5): both
-             hands cup the cheeks, hips sway, head bobs. */
+             paws cup the cheeks, hips sway, and one leg lifts with a
+             bent knee, swapping legs every 2 beats — the GIF's
+             one-legged cheek-cup pose. */
             tLz = 2.05; tRz = -2.05; tLx = -0.75; tRx = -0.75;
             bX = sway * 0.07 * A; bRz = sway * 0.08;
             hRx = w2 * 0.09; hRz = sway * 0.10;
-            if (beatIdx % 2 === 0) tLLx = -liftCurve * 0.25; else tRLx = -liftCurve * 0.25;
+            if (Math.floor(lb / 2) % 2 === 0) { tLLx = -0.55; tLLz = -0.16; tRLx = -liftCurve * 0.2; }
+            else { tRLx = -0.55; tRLz = 0.16; tLLx = -liftCurve * 0.2; }
           } else {                   /* 6 — STRUT (GIF 6): confident
-             walk-in-place, arms swinging opposite the legs, chest
-             out, a head nod on the beat. */
+             walk-in-place, feet planted wide, arms swinging low at
+             the sides opposite the legs, chest out, a head nod on
+             the beat. */
             var march = w2;
             tLLx = march * 0.62; tRLx = -march * 0.62;
-            tLx = -march * 0.75; tRx = march * 0.75; tLz = 0.45; tRz = -0.45;
+            tLLz = -0.10; tRLz = 0.10;
+            tLx = -march * 0.8; tRx = march * 0.8; tLz = 0.38; tRz = -0.38;
             bRx = -0.07; bobMul = 1.4;
             hRx = pulse * 0.16; if (cyc === 3) hRz = 0.12;
           }
@@ -2846,6 +2897,29 @@
           selectSong: function (id) { selectBuiltin(id); },
           resetSong: function () { clearCustomSong(); }
         };
+
+        /* ---------------- TEMPORARY test buttons ----------------
+           Re-added at the host's request so the restyled bunny and
+           the 6-move sequence can be checked without a live room.
+           They drive the same internal hooks the build audit uses;
+           remove together with the panel's test-settings block. */
+        var testJoinBtn = document.getElementById("testJoinBtn");
+        if (testJoinBtn) testJoinBtn.addEventListener("click", function () { window.__giftDance.join(10); });
+        var testGiftBtn = document.getElementById("testGiftBtn");
+        if (testGiftBtn) testGiftBtn.addEventListener("click", function () {
+          for (var ti = 0; ti < memberOrder.length; ti++) {
+            var tm2 = members[memberOrder[ti]];
+            if (tm2 && tm2.state === "crowd" && !tm2.isVip) { window.__giftDance.giftTo(tm2.key); return; }
+          }
+          toast("အရင် လူ ထည့်ပေးပါ", true);
+        });
+        var testVipBtn = document.getElementById("testVipBtn");
+        if (testVipBtn) testVipBtn.addEventListener("click", function () { window.__giftDance.vipJoin(); });
+        var testClearBtn = document.getElementById("testClearBtn");
+        if (testClearBtn) testClearBtn.addEventListener("click", function () {
+          memberOrder.slice().forEach(function (k) { removeMember(k, true); });
+          refreshParty();
+        });
 
         setStatus("idle");
       })();
