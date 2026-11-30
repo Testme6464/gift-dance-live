@@ -590,7 +590,7 @@
         var MAX_CROWD = 50;
         var MEMBER_TTL = 5 * 60 * 1000;
         var MAX_DANCERS = 5;
-        var MODEL_H = 1.92; // bunny figure height in group space (feet to ear tips)
+        var MODEL_H = 1.84; // bunny figure height in group space (feet to ear tips)
 
         var stage = document.getElementById("stage");
         var tagsEl = document.getElementById("tags");
@@ -1418,7 +1418,14 @@
            for some viewers, one ear flopped over (both from a hash of
            the viewer's key, so a viewer keeps their bunny). */
         function stdMat(color, mats) {
-          var m = new THREE.MeshStandardMaterial({ color: color, roughness: 0.85, metalness: 0 });
+          /* FLAT sticker shading: the GIF bunny is a flat 2D sticker —
+             pure white fill, no light gradient, no grey side shading.
+             A lit material made the figure read as a grey plush toy,
+             which is exactly what the host said did NOT match. Basic
+             (unlit) materials keep every surface its flat GIF colour
+             at any angle, so the silhouette + black outline carry the
+             whole look, just like the sticker. */
+          var m = new THREE.MeshBasicMaterial({ color: color });
           m.transparent = true;
           m.opacity = 1;
           mats.push(m);
@@ -1446,20 +1453,20 @@
           // low = far back rows: same shapes and same dance, ~half the segments
           function sph(r, w, h) { return gSph(r, low ? Math.max(6, Math.round(w * 0.55)) : w, low ? Math.max(5, Math.round(h * 0.55)) : h); }
           function cyl(rt, rb, hh, w) { return gCyl(rt, rb, hh, low ? Math.max(5, Math.round(w * 0.6)) : w); }
-          var fur = stdMat(0xf7f3ee, mats);       // white fur
+          var fur = stdMat(0xffffff, mats);       // flat sticker white (the GIF body has no separate belly tone)
           var belly = stdMat(0xffffff, mats);
-          var innerEar = stdMat(0xf78fb8, mats);  // pink inner ears
-          var blushM = stdMat(0xf49ac1, mats);    // pink cheek blush
-          var noseM = stdMat(0xe56b9a, mats);
-          var mouthM = stdMat(0xa8445c, mats);
-          var dark = stdMat(0x2b2130, mats);
+          var innerEar = stdMat(0xf7a8a8, mats);  // SOFT salmon pink inner ears (the GIF pink is pale, not hot pink)
+          var blushM = stdMat(0xf7a8a8, mats);    // same soft salmon for the cheek blush
+          var noseM = stdMat(0xf28ba8, mats);
+          var mouthM = stdMat(0xb84a5e, mats);
+          var dark = stdMat(0x191919, mats);
           /* The GIF sticker bunny is defined by its thick BLACK
              outline. In 3D that is an inverted hull: a slightly
              larger copy of each main mass, rendered BackSide in
-             near-black, so every silhouette edge gets the same dark
+             pure black, so every silhouette edge gets the same dark
              rim the sticker has. One shared material per figure, so
              the fade-out dims the outline together with the fur. */
-          var outM = new THREE.MeshBasicMaterial({ color: 0x2a2233, side: THREE.BackSide });
+          var outM = new THREE.MeshBasicMaterial({ color: 0x141414, side: THREE.BackSide });
           outM.transparent = true; outM.opacity = 1; mats.push(outM);
           function ol(mesh, k) { // add an outline hull around a part
             var o = new THREE.Mesh(mesh.geometry, outM);
@@ -1493,42 +1500,50 @@
             return p;
           }
           var lArm = arm(1), rArm = arm(-1);
-          /* OVERSIZED head — a WIDE oval, exactly like the sticker
-             (measured off the GIF frames): width ≈ 58% of the whole
-             figure's height, height ≈ 47%, centre at y 1.10 of 1.92.
-             No muzzle bulge: the GIF face is flat white with the
-             features drawn on it. */
-          var head = new THREE.Group(); head.position.set(0, 1.10, 0); bodyG.add(head);
-          var hd = part(head, sph(0.53, 24, 20), fur, 0, 0, 0, 1.05, 0.85, 0.92);
+          /* OVERSIZED head — a near-round oval, measured off the
+             GIF frames (dance-6 front view): head width ≈ 61% of
+             the whole figure's height, head height ≈ 50%, width /
+             height ratio ≈ 1.22, centre at y 1.08 of 1.84. No muzzle
+             bulge: the GIF face is flat white with the features
+             drawn on it, and every feature z below is computed off
+             this ellipsoid's surface so it sits ON the face. */
+          var head = new THREE.Group(); head.position.set(0, 1.08, 0); bodyG.add(head);
+          var hd = part(head, sph(0.55, 24, 20), fur, 0, 0, 0, 1.02, 0.82, 0.90);
           ol(hd, 1.05);
-          part(head, sph(0.042, 10, 8), noseM, 0, -0.04, 0.472, 1.25, 0.8, 0.55);   // tiny pink nose
-          part(head, sph(0.036, 10, 8), mouthM, 0, -0.21, 0.418, 0.9, 1.3, 0.5); // tiny open mouth
-          // Happy closed eyes: THICK short black dashes — the
-          // sticker's signature (not open eyes, not thin arcs)
-          part(head, sph(0.055, 10, 8), dark, 0.20, 0.07, 0.435, 1.5, 0.42, 0.35);
-          part(head, sph(0.055, 10, 8), dark, -0.20, 0.07, 0.435, 1.5, 0.42, 0.35);
-          // Pink oval BLUSH on both cheeks, each carrying the
-          // sticker's three white diagonal stripes
+          part(head, sph(0.040, 10, 8), noseM, 0, -0.06, 0.478, 1.3, 0.75, 0.5);   // tiny pink nose, level with the eyes
+          part(head, sph(0.034, 10, 8), mouthM, 0, -0.20, 0.435, 0.85, 1.25, 0.45); // tiny open mouth
+          // Happy closed eyes: LONG thick black dashes — the
+          // sticker's signature. In the GIFs each dash is ≈ 20% of
+          // the head's width, sits at head-centre height, and
+          // slants a few degrees down toward the nose.
+          var eyeL = part(head, sph(0.055, 10, 8), dark, 0.21, 0.0, 0.452, 1.9, 0.36, 0.30);
+          var eyeR = part(head, sph(0.055, 10, 8), dark, -0.21, 0.0, 0.452, 1.9, 0.36, 0.30);
+          eyeL.rotation.z = -0.10; eyeR.rotation.z = 0.10;
+          // Pink oval BLUSH low on both cheeks (≈ 68% of the head's
+          // half-width out, just below nose level), each carrying
+          // the sticker's three white diagonal stripes
           [-1, 1].forEach(function (s) {
-            part(head, sph(0.095, 12, 10), blushM, 0.37 * s, -0.09, 0.345, 1.3, 0.72, 0.32);
+            part(head, sph(0.095, 12, 10), blushM, 0.385 * s, -0.13, 0.315, 1.3, 0.72, 0.30);
             for (var st = -1; st <= 1; st++) {
-              var stripe = part(head, sph(0.030, 8, 6), belly, (0.37 + st * 0.052) * s, -0.09, 0.378, 0.34, 1.05, 0.18);
+              var stripe = part(head, sph(0.028, 8, 6), belly, (0.385 + st * 0.050) * s, -0.13, 0.345, 0.32, 1.0, 0.16);
               stripe.rotation.z = 0.45 * s;
             }
           });
-          /* Two SHORT, THICK upright ears — stubby capsules, ~21% of
-             the figure height (measured off the GIFs) — with LARGE
-             pink inner ears. flopSide: -1 or +1 folds that side's
-             ear forward over the head (like GIF 2); 0 keeps both
-             ears upright. */
+          /* Two SHORT, THICK upright ears set CLOSE together —
+             measured off the GIFs: ear length ≈ 23% of the figure
+             height (they were ~29% before — too long), bases at
+             ≈ ±30% of the head's half-width (they sat at ±38% —
+             too far apart) — with LARGE soft-pink inner ears.
+             flopSide: -1 or +1 folds that side's ear forward over
+             the head (like GIF 2); 0 keeps both ears upright. */
           var ears = [];
           [-1, 1].forEach(function (s) {
-            var e = new THREE.Group(); e.position.set(0.21 * s, 0.30, 0); head.add(e);
-            var ec = part(e, cyl(0.115, 0.128, 0.38, 12), fur, 0, 0.19, 0, 1, 1, 0.62);
-            var et = part(e, sph(0.115, 12, 10), fur, 0, 0.38, 0, 1, 1.25, 0.62);
+            var e = new THREE.Group(); e.position.set(0.17 * s, 0.30, 0); head.add(e);
+            var ec = part(e, cyl(0.105, 0.120, 0.30, 12), fur, 0, 0.15, 0, 1, 1, 0.62);
+            var et = part(e, sph(0.105, 12, 10), fur, 0, 0.30, 0, 1, 1.15, 0.62);
             ol(ec, 1.10); ol(et, 1.10);
-            part(e, cyl(0.068, 0.078, 0.28, 8), innerEar, 0, 0.18, 0.062, 1, 1, 0.4);
-            part(e, sph(0.068, 10, 8), innerEar, 0, 0.33, 0.062, 1, 1.2, 0.4);
+            part(e, cyl(0.062, 0.072, 0.22, 8), innerEar, 0, 0.14, 0.058, 1, 1, 0.4);
+            part(e, sph(0.062, 10, 8), innerEar, 0, 0.26, 0.058, 1, 1.15, 0.4);
             if (s === flopSide) { e.rotation.x = 1.55; e.rotation.z = -0.35 * s; }
             else e.rotation.z = -0.16 * s;
             e.userData.bx = e.rotation.x; e.userData.bz = e.rotation.z;
@@ -1577,11 +1592,10 @@
             heading: Math.random() * Math.PI * 2 - Math.PI, nextHeading: 0,
             animT: Math.random() * 10, seed: Math.random() * Math.PI * 2,
             move: -1, moveEnd: 0, moveSide: 1,
-            moveStart: Math.floor(Math.random() * MOVE_COUNT), // this figure's entry point into the 6-move cycle
             sideBase: Math.random() < 0.5 ? -1 : 1,
             spinP: -1, spinDir: 1, nextSpin: 4 + Math.random() * 12,
             energy: 0.85 + Math.random() * 0.35,
-            beatOff: Math.floor(Math.random() * 4) + Math.random() * 0.12,
+            beatOff: Math.random() * 0.35, // sub-beat offset only: keeps the bounce organic while the MOVE sequence stays locked to the shared clock
             sx: rec.spot.x, sy: rec.spot.feetY, sh: rec.spot.h,
             path: null, pathIdx: 0, segT: 0, segDur: 0, pathTotal: 0, pathDurTotal: 0,
             dur: 12, danceEnd: 0
@@ -1663,16 +1677,20 @@
           return a + d * t;
         }
 
-        /* Random facings: nobody just faces the front. Every figure
-           holds a heading drawn from the FULL circle — front, back,
-           left/right profiles, diagonals — so at any moment the crowd
-           shows a mix of faces, sides and backs, and every few seconds
-           each figure smoothly turns to a NEW random heading and keeps
-           dancing that way. Stage dancers re-roll the same way but
-           land on front-ish angles more often (70% within ±60°). */
+        /* Facings: in the GIFs the bunny dances facing the CAMERA
+           (front or 3/4) in five of the six moves — the back view
+           belongs to the hip-shake move alone, which turns the body
+           itself. Full-circle random headings (the old behaviour)
+           meant half the room showed plain white backs of heads at
+           any moment, which reads nothing like the GIFs, so headings
+           are now drawn front-biased for everyone: mostly within
+           ±50° of the camera, sometimes a profile, never a plain
+           back — the hip shake's own 169° body turn still supplies
+           the one back view, exactly as in GIF 2. */
         function pickHeading(onStage) {
-          if (onStage && Math.random() < 0.7) return (Math.random() * 2 - 1) * 1.05;
-          return Math.random() * Math.PI * 2 - Math.PI;
+          var r = Math.random();
+          if (r < 0.18) return (Math.random() < 0.5 ? -1 : 1) * (1.15 + Math.random() * 0.45); // occasional profile
+          return (Math.random() * 2 - 1) * (onStage ? 0.95 : 0.85);
         }
         function faceHeading(fig, dt, onStage) {
           if (!fig.nextHeading || elapsed >= fig.nextHeading) {
@@ -1687,12 +1705,14 @@
            bunny GIFs, run as ONE CONTINUOUS SEQUENCE (ဆက်တိုက်):
            DAB-SWING → HIP SHAKE → CUTE FINGER POSE → SLIDE STEP →
            FACE-FRAME SWAY → STRUT → back to DAB-SWING, 8 beats per
-           move, back-to-back with no gaps, driven off one beat clock
-           (the selected song's BPM). Every figure runs the same
-           sequence but starts at a different move (moveStart) on its
-           own offset beat clock (beatOff), so the crowd is never in
-           lockstep. A light whole-body bounce runs under every move,
-           and stage dancers may add an occasional spin.
+           move, back-to-back with no gaps, driven off one GLOBAL
+           beat clock (the selected song's BPM): the whole room
+           dances the same move at the same time, in order, looping
+           — a choreographed routine, not six solos. A figure's
+           beatOff is now only a sub-beat bounce offset so the
+           crowd doesn't move like robots. A light whole-body
+           bounce runs under every move, and stage dancers may add
+           an occasional spin.
            ================================================================ */
         var BEAT = 60 / 144; // seconds per beat — follows the selected song's BPM (default: Monkeys, 144)
         function damp(cur, target, lambda, dt) {
@@ -1745,16 +1765,21 @@
           var w2 = Math.sin(2 * Math.PI * lb);            // one full wave per beat
           var fast = Math.sin(4 * Math.PI * lb);          // two quick wiggles per beat
 
-          /* Move sequencer — CONTINUOUS SEQUENCE: the current move
-             is read straight off this figure's own beat clock, so
-             the six GIF moves chain back-to-back (8 beats each,
-             1→2→3→4→5→6→1…) with no idle gap and nothing skipped.
-             moveStart shifts each figure to a different point of
-             the cycle, and the mirrored side flips on every pass
-             through the sequence. */
-          var cycPos = lb / MOVE_BEATS;
+          /* Move sequencer — ONE CONTINUOUS SEQUENCE for the whole
+             room: the current move is read straight off the GLOBAL
+             beat clock (gb), never a per-figure clock, so every
+             dancer performs the SAME move at the SAME time and the
+             six GIF moves chain strictly in order (8 beats each,
+             1→2→3→4→5→6→1…) with no idle gap, nothing skipped and
+             nobody a move ahead or behind. (Before, each figure
+             started at a random move on its own offset clock, so
+             the room never actually danced the sequence together —
+             the host asked for the 6 moves ဆက်တိုက်, in order.)
+             Only the mirrored side still varies per figure, and it
+             flips on each pass through the sequence. */
+          var cycPos = gb / MOVE_BEATS;
           var cycIdx = Math.floor(cycPos);
-          var seqMove = (((cycIdx + fig.moveStart) % MOVE_COUNT) + MOVE_COUNT) % MOVE_COUNT;
+          var seqMove = ((cycIdx % MOVE_COUNT) + MOVE_COUNT) % MOVE_COUNT;
           if (seqMove !== fig.move) {
             fig.move = seqMove;
             fig.moveSide = (cycIdx % 2 === 0) ? fig.sideBase : -fig.sideBase;
@@ -1784,7 +1809,7 @@
              away, bent forward, hips/butt wiggle left-right twice
              per beat and the round tail bounces with them; the head
              glances back over the shoulder. */
-            bRy = 2.45; bRx = 0.30;
+            bRy = 2.95; bRx = 0.30; // ~169°: the GIF shows the bunny's BACK — round butt + tail to the camera, not a 3/4 turn
             bX = fast * 0.045 * A; bRz = fast * 0.10 * A;
             tlX = Math.abs(fast) * 0.7;
             tLz = 0.55; tRz = -0.55; tLx = 0.65; tRx = 0.65;
@@ -1797,8 +1822,8 @@
              down, legs crossed one over the other, head tilted
              cutely toward the raised paw. */
             var fw = Math.sin(6 * Math.PI * lb) * 0.10;
-            if (fig.moveSide > 0) { tRz = -1.95; tRx = -1.20 + fw; tLz = 0.55; tLx = 0.35; }
-            else { tLz = 1.95; tLx = -1.20 - fw; tRz = -0.55; tRx = 0.35; }
+            if (fig.moveSide > 0) { tRz = -2.05; tRx = -1.35 + fw; tLz = 0.55; tLx = 0.35; }
+            else { tLz = 2.05; tLx = -1.35 - fw; tRz = -0.55; tRx = 0.35; }
             tLLz = -0.22; tRLz = 0.22; // legs crossed, as in the GIF frame
             tRLx = -0.18;
             bRz = 0.15 * fig.moveSide + sway * 0.03; bX = sway * 0.03 * A;
@@ -1814,13 +1839,13 @@
             else { tLz = 2.5; tLx = -0.45 - fast * 0.32; tRz = -0.5; tRx = glide * 0.4; }
             hRz = -glide * 0.10; hRx = 0.06;
             bobMul = 0.55;
-          } else if (mv === 4) {     /* 5 — FACE-FRAME SWAY (GIF 5): both
-             paws cup the cheeks, hips sway, and one leg lifts with a
-             bent knee, swapping legs every 2 beats — the GIF's
-             one-legged cheek-cup pose. */
-            tLz = 2.05; tRz = -2.05; tLx = -0.75; tRx = -0.75;
+          } else if (mv === 4) {     /* 5 — FACE-FRAME SWAY (GIF 5): in
+             the GIF BOTH paws press the SAME cheek, the head turns
+             3/4 toward them and tilts in; hips sway, and one leg
+             lifts with a bent knee, swapping legs every 2 beats. */
+            tLz = 2.15; tRz = -1.80; tLx = -0.80; tRx = -0.70;
             bX = sway * 0.07 * A; bRz = sway * 0.08;
-            hRx = w2 * 0.09; hRz = sway * 0.10;
+            hRy = 0.50 * fig.moveSide; hRx = w2 * 0.09; hRz = sway * 0.10 + 0.14 * fig.moveSide;
             if (Math.floor(lb / 2) % 2 === 0) { tLLx = -0.55; tLLz = -0.16; tRLx = -liftCurve * 0.2; }
             else { tRLx = -0.55; tRLz = 0.16; tLLx = -liftCurve * 0.2; }
           } else {                   /* 6 — STRUT (GIF 6): confident
