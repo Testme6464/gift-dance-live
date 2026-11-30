@@ -590,7 +590,7 @@
         var MAX_CROWD = 50;
         var MEMBER_TTL = 5 * 60 * 1000;
         var MAX_DANCERS = 5;
-        var MODEL_H = 1.84; // bunny figure height in group space (feet to ear tips)
+        var MODEL_H = 1.95; // bunny figure height in group space (feet to ear tips)
 
         var stage = document.getElementById("stage");
         var tagsEl = document.getElementById("tags");
@@ -1455,8 +1455,8 @@
           function cyl(rt, rb, hh, w) { return gCyl(rt, rb, hh, low ? Math.max(5, Math.round(w * 0.6)) : w); }
           var fur = stdMat(0xffffff, mats);       // flat sticker white (the GIF body has no separate belly tone)
           var belly = stdMat(0xffffff, mats);
-          var innerEar = stdMat(0xf7a8a8, mats);  // SOFT salmon pink inner ears (the GIF pink is pale, not hot pink)
-          var blushM = stdMat(0xf7a8a8, mats);    // same soft salmon for the cheek blush
+          var innerEar = stdMat(0xefa8a8, mats);  // soft salmon pink inner ears — sampled off the GIF (≈ RGB 238,168,168)
+          var blushM = stdMat(0xefa8a8, mats);    // same sampled salmon for the cheek blush
           var noseM = stdMat(0xf28ba8, mats);
           var mouthM = stdMat(0xb84a5e, mats);
           var dark = stdMat(0x191919, mats);
@@ -1500,50 +1500,59 @@
             return p;
           }
           var lArm = arm(1), rArm = arm(-1);
-          /* OVERSIZED head — a near-round oval, measured off the
-             GIF frames (dance-6 front view): head width ≈ 61% of
-             the whole figure's height, head height ≈ 50%, width /
-             height ratio ≈ 1.22, centre at y 1.08 of 1.84. No muzzle
+          /* OVERSIZED head — a near-round oval, pixel-measured off
+             GIF 6's front frame: head width ≈ 59% of the whole
+             figure's height, head height ≈ 46%, width / height
+             ratio ≈ 1.29, centre at y 1.08 of 1.95. No muzzle
              bulge: the GIF face is flat white with the features
              drawn on it, and every feature z below is computed off
              this ellipsoid's surface so it sits ON the face. */
           var head = new THREE.Group(); head.position.set(0, 1.08, 0); bodyG.add(head);
-          var hd = part(head, sph(0.55, 24, 20), fur, 0, 0, 0, 1.02, 0.82, 0.90);
+          var hd = part(head, sph(0.55, 24, 20), fur, 0, 0, 0, 1.05, 0.81, 0.89);
           ol(hd, 1.05);
-          part(head, sph(0.040, 10, 8), noseM, 0, -0.06, 0.478, 1.3, 0.75, 0.5);   // tiny pink nose, level with the eyes
-          part(head, sph(0.034, 10, 8), mouthM, 0, -0.20, 0.435, 0.85, 1.25, 0.45); // tiny open mouth
+          part(head, sph(0.040, 10, 8), noseM, 0, 0.03, 0.478, 1.35, 0.8, 0.5);   // tiny pink nose, level with the eyes
+          part(head, sph(0.034, 10, 8), mouthM, 0, -0.17, 0.44, 0.85, 1.3, 0.45); // tiny open mouth
           // Happy closed eyes: LONG thick black dashes — the
-          // sticker's signature. In the GIFs each dash is ≈ 20% of
-          // the head's width, sits at head-centre height, and
-          // slants a few degrees down toward the nose.
-          var eyeL = part(head, sph(0.055, 10, 8), dark, 0.21, 0.0, 0.452, 1.9, 0.36, 0.30);
-          var eyeR = part(head, sph(0.055, 10, 8), dark, -0.21, 0.0, 0.452, 1.9, 0.36, 0.30);
+          // sticker's signature. Pixel-measured off GIF 6's front
+          // frame: each dash ≈ 18% of the head's width, centres at
+          // ±34% of the half-width, sitting just ABOVE head-centre
+          // height, slanting a few degrees down toward the nose.
+          var eyeL = part(head, sph(0.055, 10, 8), dark, 0.20, 0.06, 0.445, 2.0, 0.42, 0.32);
+          var eyeR = part(head, sph(0.055, 10, 8), dark, -0.20, 0.06, 0.445, 2.0, 0.42, 0.32);
           eyeL.rotation.z = -0.10; eyeR.rotation.z = 0.10;
-          // Pink oval BLUSH low on both cheeks (≈ 68% of the head's
-          // half-width out, just below nose level), each carrying
-          // the sticker's three white diagonal stripes
+          // Pink oval BLUSH on both cheeks — pixel-measured off
+          // GIF 6: centres at ±50% of the head's half-width (the old
+          // ±69% put them on the silhouette edge, where the curved
+          // surface foreshortened them into a faint smudge), width
+          // ≈ 27% of the head's width, height ≈ 18% of its height,
+          // centred a touch below the eye line — each carrying the
+          // sticker's three white diagonal stripes.
           [-1, 1].forEach(function (s) {
-            part(head, sph(0.095, 12, 10), blushM, 0.385 * s, -0.13, 0.315, 1.3, 0.72, 0.30);
+            var bl = part(head, sph(0.10, 12, 10), blushM, 0.29 * s, -0.03, 0.402, 1.5, 0.8, 0.30);
+            bl.rotation.y = -0.35 * s;
             for (var st = -1; st <= 1; st++) {
-              var stripe = part(head, sph(0.028, 8, 6), belly, (0.385 + st * 0.050) * s, -0.13, 0.345, 0.32, 1.0, 0.16);
+              var stripe = part(head, sph(0.032, 8, 6), belly, (0.29 + st * 0.055) * s, -0.03, 0.44, 0.52, 1.5, 0.18);
               stripe.rotation.z = 0.45 * s;
+              stripe.rotation.y = -0.35 * s;
             }
           });
-          /* Two SHORT, THICK upright ears set CLOSE together —
-             measured off the GIFs: ear length ≈ 23% of the figure
-             height (they were ~29% before — too long), bases at
-             ≈ ±30% of the head's half-width (they sat at ±38% —
-             too far apart) — with LARGE soft-pink inner ears.
+          /* Two THICK upright ears — pixel-measured off GIF 6's
+             front frame: the ears protrude ≈ 47% of the head's
+             height above the head outline (the old build's ~30%
+             read as tiny nubs next to the huge head, nothing like
+             the sticker), ear width ≈ 23% of the head's width,
+             bases at ±48% of the head's half-width, with LARGE
+             soft-pink inner ears ≈ 17% of the head's width.
              flopSide: -1 or +1 folds that side's ear forward over
              the head (like GIF 2); 0 keeps both ears upright. */
           var ears = [];
           [-1, 1].forEach(function (s) {
-            var e = new THREE.Group(); e.position.set(0.17 * s, 0.30, 0); head.add(e);
-            var ec = part(e, cyl(0.105, 0.120, 0.30, 12), fur, 0, 0.15, 0, 1, 1, 0.62);
-            var et = part(e, sph(0.105, 12, 10), fur, 0, 0.30, 0, 1, 1.15, 0.62);
+            var e = new THREE.Group(); e.position.set(0.28 * s, 0.33, 0); head.add(e);
+            var ec = part(e, cyl(0.115, 0.135, 0.40, 12), fur, 0, 0.20, 0, 1, 1, 0.62);
+            var et = part(e, sph(0.115, 12, 10), fur, 0, 0.40, 0, 1, 1.25, 0.62);
             ol(ec, 1.10); ol(et, 1.10);
-            part(e, cyl(0.062, 0.072, 0.22, 8), innerEar, 0, 0.14, 0.058, 1, 1, 0.4);
-            part(e, sph(0.062, 10, 8), innerEar, 0, 0.26, 0.058, 1, 1.15, 0.4);
+            part(e, cyl(0.078, 0.088, 0.30, 8), innerEar, 0, 0.19, 0.066, 1, 1, 0.4);
+            part(e, sph(0.078, 10, 8), innerEar, 0, 0.33, 0.066, 1, 1.25, 0.4);
             if (s === flopSide) { e.rotation.x = 1.55; e.rotation.z = -0.35 * s; }
             else e.rotation.z = -0.16 * s;
             e.userData.bx = e.rotation.x; e.userData.bz = e.rotation.z;
@@ -1682,17 +1691,29 @@
            belongs to the hip-shake move alone, which turns the body
            itself. Full-circle random headings (the old behaviour)
            meant half the room showed plain white backs of heads at
-           any moment, which reads nothing like the GIFs, so headings
-           are now drawn front-biased for everyone: mostly within
-           ±50° of the camera, sometimes a profile, never a plain
-           back — the hip shake's own 169° body turn still supplies
-           the one back view, exactly as in GIF 2. */
+           any moment, which reads nothing like the GIFs. So: stage
+           dancers face the camera square-on (faceHeading), and the
+           floor crowd stays within ±34° of the camera with only a
+           rare profile — never a plain back; the hip shake's own
+           169° body turn still supplies the one back view, exactly
+           as in GIF 2. */
         function pickHeading(onStage) {
           var r = Math.random();
-          if (r < 0.18) return (Math.random() < 0.5 ? -1 : 1) * (1.15 + Math.random() * 0.45); // occasional profile
-          return (Math.random() * 2 - 1) * (onStage ? 0.95 : 0.85);
+          if (r < 0.10) return (Math.random() < 0.5 ? -1 : 1) * (1.0 + Math.random() * 0.3); // rare profile
+          return (Math.random() * 2 - 1) * 0.6; // ±34°: the face (dash eyes, striped blush) stays readable, as in the GIFs
         }
         function faceHeading(fig, dt, onStage) {
+          if (onStage) {
+            /* On stage the bunny dances square to the CAMERA, like
+               every GIF: the six moves are choreographed from the
+               front (the hip shake turns the BODY, not the group),
+               so a random group heading only ever hid the face and
+               skewed the back view off-axis. A slow ±7° sway keeps
+               the line of dancers from looking cloned. */
+            var swayT = Math.sin(elapsed * 0.35 + fig.seed) * 0.12;
+            fig.group.rotation.y = angleLerp(fig.group.rotation.y, swayT, Math.min(1, dt * 2.1));
+            return;
+          }
           if (!fig.nextHeading || elapsed >= fig.nextHeading) {
             fig.heading = pickHeading(onStage);
             fig.nextHeading = elapsed + 3 + Math.random() * 4.5;
