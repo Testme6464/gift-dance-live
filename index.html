@@ -1671,18 +1671,56 @@
           if (mode !== "walk") fig.moveBeats = (fig.moveBeats || 0) + wallDt / BEAT;
           var sb = fig.moveBeats || 0;                    // this dancer's own counted beats — pose changes are read off this, so every pose runs its full 20 repetitions for every dancer
           var lb = (mode === "walk" ? gb : sb) + (fig.beatOff || 0); // bounce/sway phase: while dancing, the counted beats plus this dancer's own fractional offset, so bounces land at different times for everyone; while walking, the global beat steps the strut
-          var frac = lb - Math.floor(lb);
-          var pulse = Math.pow(1 - frac, 2);              // sharp accent ON this dancer's beat
-          var bounce = Math.abs(Math.sin(Math.PI * lb));  // one bounce per beat — one repetition of the pose
-          var w1 = Math.sin(Math.PI * lb) * sd;           // half-beat sway wave (direction is per-dancer)
-          var w2 = Math.sin(2 * Math.PI * lb) * sd;       // one full wave per beat
-          var w4 = Math.sin(4 * Math.PI * lb) * sd;       // two quick wiggles per beat
 
-          var pose, rot = 0, ox = 0, oy = 0, squash = 1;
+          /* ---- Fluid cartoon motion, like the animated sticker
+             GIF this bunny comes from — NOT a stiff board wobble.
+             Why the old motion looked rigid (တောင့်တောင့်ကြီး): every
+             channel (bounce, sway, rotation) was the SAME sine,
+             phase-locked, so the whole sticker rose, tilted and
+             fell as one plank, with squash on only one pose. Real
+             cartoon dance never moves like that. Now each channel
+             runs on its own phase-lagged wave, the body squashes
+             and stretches with volume preserved, a soft "jelly"
+             wobble trails the bounce (follow-through), and the
+             groove breathes over a 4-beat phrase and an 8-beat
+             swell instead of repeating the identical beat forever:
+               hop   — shaped bounce: quick lift, soft hang at top
+               land  — sharp impact pulse exactly on the beat:
+                       drives the landing squash
+               sway  — weight shift, one cycle per 2 beats
+               swayR — the SAME shift a quarter-beat LATER: rotation
+                       follows the hips instead of locking to them
+               wig   — per-beat wiggle, lagged behind the bounce
+               wig2  — double-time micro-wiggle (hip-shake speed)
+             Amplitudes are also bigger than the old table — the
+             sticker GIF bounces and leans hard; the old 3–4°
+             tilts barely read as dancing at all. */
+          var rmK = (typeof reduceMotion !== "undefined" && reduceMotion) ? 0.35 : 1; // honour prefers-reduced-motion: same dance, gentler
+          var gA = A * rmK * (0.86 + 0.14 * Math.sin(2 * Math.PI * lb / 4 - Math.PI / 2)) * (0.84 + 0.32 * (0.5 + 0.5 * Math.sin(2 * Math.PI * lb / 8 + (fig.seed || 0)))); // groove amplitude for this instant: 4-beat phrase × 8-beat swell, swell phase is this dancer's own seed
+          var bSin = Math.abs(Math.sin(Math.PI * lb));
+          var hop = Math.pow(bSin, 0.72);                        // one bounce per beat — one repetition of the pose
+          var land = Math.pow(1 - bSin, 3);                      // landing impact, sharpest right on the beat
+          var sway = Math.sin(Math.PI * (lb - 0.10)) * sd;       // weight shift (hips)
+          var swayR = Math.sin(Math.PI * (lb - 0.24)) * sd;      // rotation follows the shift, late — follow-through
+          var wig = Math.sin(2 * Math.PI * (lb - 0.15)) * sd;    // per-beat wiggle, lagged
+          var wig2 = Math.sin(4 * Math.PI * (lb - 0.08)) * sd;   // double-time wiggle
+          var jelly = Math.sin(2 * Math.PI * (lb - 0.30)) * 0.020 * gA; // soft-body wobble trailing the bounce by ~⅓ beat
+          /* Squash & stretch, volume preserved: compress INTO the
+             feet on landing (the sprite is anchored at its feet,
+             so squash reads as the body folding, not sinking),
+             stretch tall at the top of the hop, and let the width
+             bulge as the height folds. Applied on EVERY pose —
+             this is the single biggest "alive, not stiff" cue in
+             the sticker GIF. */
+          var squashY = 1 - 0.085 * gA * land + 0.045 * gA * hop * hop;
+          var scaleX = 1 + (1 - squashY) * 0.75 + jelly;
+          var scaleY = squashY - jelly * 0.6;
+
+          var pose, rot = 0, ox = 0, oy = 0;
           if (mode === "walk") {
             pose = 2; // the strut pose walks the figure to and from the stage, stepping on its own beat
-            oy = bounce * 0.05;
-            rot = w1 * 0.045;
+            oy = hop * 0.055 * rmK;
+            rot = swayR * 0.05 * rmK;
           } else {
             /* Pose sequencer — read off THIS dancer's OWN move
                counter (beats counted while dancing): ONE pose repeated
@@ -1698,34 +1736,42 @@
             fig.move = pose;
             fig.beatsInPose = sb - seq * POSE_BEATS;            // 0 ≤ beatsInPose < 20 inside the current pose
             fig.rep = Math.min(POSE_BEATS, Math.floor(fig.beatsInPose) + 1); // which repetition is showing now: 1…20
-            if (pose === 0) {          // DAB: sway side to side, dipping on the bounce
-              rot = w1 * 0.07 * A; ox = w1 * 0.05 * A; oy = bounce * 0.05 * A;
-            } else if (pose === 1) {   // CUTE: bouncy bob with a squash on the beat
-              rot = w2 * 0.05 * A; oy = bounce * 0.065 * A; squash = 1 - 0.045 * pulse * Math.min(A, 1.3);
-            } else if (pose === 2) {   // STRUT: marching bounce in place
-              oy = bounce * 0.06 * A; rot = w2 * 0.035 * A;
-            } else if (pose === 3) {   // FINGER POSE: held lean with a cute wiggle
-              rot = 0.05 * sd + w2 * 0.05 * A; ox = w1 * 0.03 * A; oy = bounce * 0.045 * A;
-            } else if (pose === 4) {   // ARM SWEEP: slide side to side
-              ox = w1 * 0.065 * A; rot = w1 * 0.06 * A; oy = bounce * 0.05 * A;
-            } else {                   // BACK VIEW: double-time hip wiggle
-              rot = w4 * 0.06 * A; ox = w4 * 0.05 * A; oy = bounce * 0.04 * A;
+            if (pose === 0) {          // DAB: big weight shift side to side — hips lead, the lean follows late, body dips into each landing
+              rot = swayR * 0.115 * gA + wig2 * 0.012 * gA; ox = sway * 0.058 * gA; oy = hop * 0.088 * gA;
+            } else if (pose === 1) {   // CUTE: bubbly double-bounce — a main hop plus a smaller hop on top, rocking gently
+              rot = wig * 0.055 * gA + swayR * 0.02 * gA; ox = sway * 0.022 * gA; oy = (hop * 0.062 + Math.abs(Math.sin(2 * Math.PI * lb)) * 0.030) * gA;
+            } else if (pose === 2) {   // STRUT: marching in place — alternating step-rock on the beat, chest-up bounce
+              oy = (hop * 0.078 + Math.abs(Math.sin(2 * Math.PI * lb)) * 0.020) * gA; rot = wig * 0.045 * gA; ox = sway * 0.030 * gA;
+            } else if (pose === 3) {   // FINGER POSE: held lean that keeps grooving — sway rolls through the lean, tiny double-time head-bob wiggles
+              rot = 0.055 * sd + swayR * 0.055 * gA + wig2 * 0.016 * gA; ox = sway * 0.036 * gA; oy = hop * 0.062 * gA;
+            } else if (pose === 4) {   // ARM SWEEP: wide slides across — the body travels furthest here, lean chasing the slide
+              ox = sway * 0.088 * gA; rot = swayR * 0.088 * gA; oy = hop * 0.072 * gA;
+            } else {                   // BACK VIEW: double-time hip shake — hips throw side to side twice a beat, out of phase with a soft counter-bounce
+              rot = wig2 * 0.078 * gA + wig * 0.020 * gA; ox = Math.sin(4 * Math.PI * (lb - 0.16)) * sd * 0.048 * gA; oy = hop * 0.052 * gA;
+              squashY -= 0.028 * gA * Math.abs(Math.sin(2 * Math.PI * lb)); scaleX += 0.020 * gA * Math.abs(Math.sin(2 * Math.PI * lb)); // hips pulse the squash at double time too
             }
           }
+
+          scaleY = squashY - jelly * 0.6; // recompute: the hip-shake pose adjusts squashY inside its groove above
 
           if (pose !== fig.pose && POSE_TEX[pose]) {
             P.smat.map = POSE_TEX[pose];
             P.smat.needsUpdate = true;
             fig.pose = pose;
+            fig.popT = fig.animT; // springy "pop" as the new pose lands — a hard texture cut alone reads stiff; the overshoot sells the change
           }
           var effPose = (fig.pose >= 0 && POSE_TEX[fig.pose]) ? fig.pose : 0;
           var asp = POSE_ASPECT[effPose] || 0.7;
 
-          /* No spins, no extra moves: the rotation is only the
-             pose's own sway from the table above — anything else
-             would be a move that is not in the host's GIFs. */
+          /* The rotation is the pose's own sway (plus its lagged
+             follow-through) — no spins or moves that are not in
+             the host's GIFs. Scale carries the squash & stretch
+             and the pose-change pop: brief overshoot that springs
+             back in ~⅓ second, like the sticker GIF's snappy
+             pose hits. */
           var flip = mode === "walk" ? (fig.flip || 1) : (fig.danceFlip || 1); // in transit a walker faces its direction; while dancing, this dancer's own stable facing
-          P.sprite.scale.set(MODEL_H * asp * flip, MODEL_H * squash, 1);
+          var pop = 1 + 0.07 * Math.exp(-Math.max(0, fig.animT - (fig.popT || -9)) * 9);
+          P.sprite.scale.set(MODEL_H * asp * flip * scaleX * pop, MODEL_H * scaleY * pop, 1);
           P.sprite.position.set(ox, oy, 0);
           P.smat.rotation = rot;
         }
