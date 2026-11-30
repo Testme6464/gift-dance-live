@@ -1461,11 +1461,16 @@
           var mouthM = stdMat(0xb84a5e, mats);
           var dark = stdMat(0x191919, mats);
           /* The GIF sticker bunny is defined by its thick BLACK
-             outline. In 3D that is an inverted hull: a slightly
-             larger copy of each main mass, rendered BackSide in
-             pure black, so every silhouette edge gets the same dark
-             rim the sticker has. One shared material per figure, so
-             the fade-out dims the outline together with the fur. */
+             outline — a constant-width stroke ≈6px on a ≈263px-wide
+             head (≈2.3% of the head's width), measured off the GIF
+             frames. In 3D that is an inverted hull: a larger copy of
+             each main mass, rendered BackSide in pure black, so every
+             silhouette edge gets the same dark rim the sticker has.
+             The hull factors below are deliberately chunky (head
+             1.11, body 1.14, ears 1.20, limbs 1.3–1.55): a timid
+             1.05 hull read as a ~1px hairline at phone size, nothing
+             like the sticker. One shared material per figure, so the
+             fade-out dims the outline together with the fur. */
           var outM = new THREE.MeshBasicMaterial({ color: 0x141414, side: THREE.BackSide });
           outM.transparent = true; outM.opacity = 1; mats.push(outM);
           function ol(mesh, k) { // add an outline hull around a part
@@ -1482,20 +1487,20 @@
             var p = new THREE.Group(); p.position.set(0.115 * side, 0.30, 0); bodyG.add(p);
             var sh = part(p, cyl(0.055, 0.066, 0.24, 10), fur, 0, -0.12, 0);
             var ft = part(p, sph(0.082, 12, 10), fur, 0, -0.26, 0.04, 1, 0.58, 1.45);
-            ol(sh, 1.3); ol(ft, 1.12);
+            ol(sh, 1.55); ol(ft, 1.30);
             return p;
           }
           var lLeg = leg(1), rLeg = leg(-1);
           // Small round body — in the GIFs the torso is barely a
           // third of the head's width; the oversized head is the star
           var bd = part(bodyG, sph(0.26, 20, 16), fur, 0, 0.47, 0, 0.95, 1.08, 0.82);
-          ol(bd, 1.07);
+          ol(bd, 1.14);
           part(bodyG, sph(0.17, 16, 12), belly, 0, 0.44, 0.125, 1, 1.15, 0.55); // belly patch
           function arm(side) { // thin arms + round paws
             var p = new THREE.Group(); p.position.set(0.235 * side, 0.62, 0); bodyG.add(p);
             var sh2 = part(p, cyl(0.05, 0.06, 0.30, 10), fur, 0, -0.15, 0);
             var pw = part(p, sph(0.068, 12, 10), fur, 0, -0.315, 0);
-            ol(sh2, 1.32); ol(pw, 1.14);
+            ol(sh2, 1.55); ol(pw, 1.30);
             p.rotation.z = 0.25 * side;
             return p;
           }
@@ -1509,7 +1514,7 @@
              this ellipsoid's surface so it sits ON the face. */
           var head = new THREE.Group(); head.position.set(0, 1.08, 0); bodyG.add(head);
           var hd = part(head, sph(0.55, 24, 20), fur, 0, 0, 0, 1.05, 0.81, 0.89);
-          ol(hd, 1.05);
+          ol(hd, 1.11);
           part(head, sph(0.040, 10, 8), noseM, 0, 0.03, 0.478, 1.35, 0.8, 0.5);   // tiny pink nose, level with the eyes
           part(head, sph(0.034, 10, 8), mouthM, 0, -0.17, 0.44, 0.85, 1.3, 0.45); // tiny open mouth
           // Happy closed eyes: LONG thick black dashes — the
@@ -1517,8 +1522,8 @@
           // frame: each dash ≈ 18% of the head's width, centres at
           // ±34% of the half-width, sitting just ABOVE head-centre
           // height, slanting a few degrees down toward the nose.
-          var eyeL = part(head, sph(0.055, 10, 8), dark, 0.20, 0.06, 0.445, 2.0, 0.42, 0.32);
-          var eyeR = part(head, sph(0.055, 10, 8), dark, -0.20, 0.06, 0.445, 2.0, 0.42, 0.32);
+          var eyeL = part(head, sph(0.055, 10, 8), dark, 0.20, 0.06, 0.445, 2.0, 0.52, 0.32);
+          var eyeR = part(head, sph(0.055, 10, 8), dark, -0.20, 0.06, 0.445, 2.0, 0.52, 0.32);
           eyeL.rotation.z = -0.10; eyeR.rotation.z = 0.10;
           // Pink oval BLUSH on both cheeks — pixel-measured off
           // GIF 6: centres at ±50% of the head's half-width (the old
@@ -1528,10 +1533,17 @@
           // centred a touch below the eye line — each carrying the
           // sticker's three white diagonal stripes.
           [-1, 1].forEach(function (s) {
-            var bl = part(head, sph(0.10, 12, 10), blushM, 0.29 * s, -0.03, 0.402, 1.5, 0.8, 0.30);
+            /* The blush centre must sit PROUD of the face: the head
+               ellipsoid's surface at the blush centre is z≈0.422, so
+               the old centre z 0.402 buried all but a faint cap of
+               the blush inside the head — and the stripes, only
+               0.006 deep, sank with it and never showed. Centre
+               z 0.44 with a deeper z-scale puts the whole pink oval
+               on the face, and the stripes ride on its front. */
+            var bl = part(head, sph(0.10, 12, 10), blushM, 0.29 * s, -0.03, 0.44, 1.5, 0.8, 0.52);
             bl.rotation.y = -0.35 * s;
             for (var st = -1; st <= 1; st++) {
-              var stripe = part(head, sph(0.032, 8, 6), belly, (0.29 + st * 0.055) * s, -0.03, 0.44, 0.52, 1.5, 0.18);
+              var stripe = part(head, sph(0.042, 8, 6), belly, (0.29 + st * 0.058) * s, -0.03, 0.478 - Math.abs(st) * 0.014, 0.68, 1.7, 0.38);
               stripe.rotation.z = 0.45 * s;
               stripe.rotation.y = -0.35 * s;
             }
@@ -1550,7 +1562,7 @@
             var e = new THREE.Group(); e.position.set(0.28 * s, 0.33, 0); head.add(e);
             var ec = part(e, cyl(0.115, 0.135, 0.40, 12), fur, 0, 0.20, 0, 1, 1, 0.62);
             var et = part(e, sph(0.115, 12, 10), fur, 0, 0.40, 0, 1, 1.25, 0.62);
-            ol(ec, 1.10); ol(et, 1.10);
+            ol(ec, 1.20); ol(et, 1.20);
             part(e, cyl(0.078, 0.088, 0.30, 8), innerEar, 0, 0.19, 0.066, 1, 1, 0.4);
             part(e, sph(0.078, 10, 8), innerEar, 0, 0.33, 0.066, 1, 1.25, 0.4);
             if (s === flopSide) { e.rotation.x = 1.55; e.rotation.z = -0.35 * s; }
@@ -1561,7 +1573,7 @@
           // Small round fluffy tail
           var tail = new THREE.Group(); tail.position.set(0, 0.40, -0.235); bodyG.add(tail);
           var tm = part(tail, sph(0.115, 12, 10), belly, 0, 0.02, -0.03);
-          ol(tm, 1.09);
+          ol(tm, 1.17);
           return { root: root, bodyG: bodyG, head: head, lArm: lArm, rArm: rArm, lLeg: lLeg, rLeg: rLeg, tail: tail, ears: ears };
         }
 
@@ -2885,6 +2897,9 @@
         window.__giftDance = {
           count: function () { return memberOrder.length; },
           figs: function () { return activeFigs.length; },
+          moves: function () { // current sequence move per figure — the whole room must agree (one global beat clock)
+            return activeFigs.map(function (f) { return f.move; });
+          },
           join: function (n) {
             var g = 0;
             while (memberOrder.length < MAX_CROWD && g++ < (n || MAX_CROWD)) {
