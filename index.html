@@ -578,7 +578,7 @@
         var MAX_CROWD = 50;
         var MEMBER_TTL = 5 * 60 * 1000;
         var MAX_DANCERS = 5;
-        var MODEL_H = 1.92; // animal figure height in group space (feet to ear tips)
+        var MODEL_H = 1.92; // bunny figure height in group space (feet to ear tips)
 
         var stage = document.getElementById("stage");
         var tagsEl = document.getElementById("tags");
@@ -1317,11 +1317,13 @@
         }
 
         /* ================================================================
-           3D figures — cute procedural ANIMAL characters (cat, rabbit,
-           bear, panda, fox), built in code from spheres / cylinders / cones
-           and animated in code (bounce, arm waves, leg swings). No
-           human model and no external model files any more. Each
-           viewer keeps the same animal, chosen by a hash of their key.
+           3D figures — ONE cute procedural BUNNY character for
+           everyone, modelled on the host's GIFs: white fur, an oversized
+           round head, long ears with pink inners (one ear flops for
+           some viewers), pink cheek blush and a fluffy tail, built in
+           code from spheres / cylinders and animated in code. No human
+           model and no external model files. Per-viewer variation is
+           only size and which ear flops, from a hash of their key.
            ================================================================ */
         var threeState = "loading"; // loading | ready | failed
         var T = null;               // { scene, camera, renderer, gltf, clips, norm, minY }
@@ -1377,7 +1379,7 @@
           var w = screenToGround(fig.sx, fig.sy);
           if (!w) return;
           fig.group.position.copy(w);
-          fig.group.scale.setScalar(scaleFor(w, fig.sh, fig.modelH));
+          fig.group.scale.setScalar(scaleFor(w, fig.sh, fig.modelH) * (fig.sizeK || 1));
           if (fig.shadow) {
             fig.shadow.position.set(w.x, 0.012, w.z);
             fig.shadow.scale.setScalar(fig.group.scale.x);
@@ -1398,13 +1400,11 @@
           rec.el.style.zIndex = 100 + Math.round(fig.sy);
         }
 
-        /* ---------------- Procedural animal characters ---------------- */
-        var ANIMAL_KINDS = ["cat", "rabbit", "bear", "panda", "fox"];
-        function animalKindFor(key) {
-          var h = 0, s = String(key || "");
-          for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-          return ANIMAL_KINDS[h % ANIMAL_KINDS.length];
-        }
+        /* ---------------- Procedural BUNNY character ----------------
+           Everyone is the same white bunny from the host's GIFs. The
+           only per-viewer differences are a slight size change and,
+           for some viewers, one ear flopped over (both from a hash of
+           the viewer's key, so a viewer keeps their bunny). */
         function stdMat(color, mats) {
           var m = new THREE.MeshStandardMaterial({ color: color, roughness: 0.85, metalness: 0 });
           m.transparent = true;
@@ -1430,85 +1430,78 @@
         function gCone(r, hh, w) { var k = "k" + r + "_" + hh + "_" + w; if (!GEO_CACHE[k]) GEO_CACHE[k] = new THREE.ConeGeometry(r, hh, w); return GEO_CACHE[k]; }
         function gCircle(r, w) { var k = "o" + r + "_" + w; if (!GEO_CACHE[k]) GEO_CACHE[k] = new THREE.CircleGeometry(r, w); return GEO_CACHE[k]; }
 
-        function buildAnimal(kind, mats, low) {
+        function buildBunny(flopSide, mats, low) {
           // low = far back rows: same shapes and same dance, ~half the segments
           function sph(r, w, h) { return gSph(r, low ? Math.max(6, Math.round(w * 0.55)) : w, low ? Math.max(5, Math.round(h * 0.55)) : h); }
           function cyl(rt, rb, hh, w) { return gCyl(rt, rb, hh, low ? Math.max(5, Math.round(w * 0.6)) : w); }
-          function cone(r, hh, w) { return gCone(r, hh, low ? Math.max(5, Math.round(w * 0.6)) : w); }
-          var fur, belly, earMat, noseM;
+          var fur = stdMat(0xf7f3ee, mats);       // white fur
+          var belly = stdMat(0xffffff, mats);
+          var innerEar = stdMat(0xf78fb8, mats);  // pink inner ears
+          var blushM = stdMat(0xf49ac1, mats);    // pink cheek blush
+          var noseM = stdMat(0xe56b9a, mats);
+          var mouthM = stdMat(0xa8445c, mats);
           var dark = stdMat(0x2b2130, mats);
-          if (kind === "rabbit") { fur = stdMat(0xf3f0ee, mats); belly = stdMat(0xffffff, mats); earMat = stdMat(0xf7a8c4, mats); noseM = stdMat(0xe56b9a, mats); }
-          else if (kind === "bear") { fur = stdMat(0x96683c, mats); belly = stdMat(0xe8c491, mats); earMat = fur; noseM = stdMat(0x4a2f1d, mats); }
-          else if (kind === "panda") { fur = stdMat(0xf5f5f5, mats); belly = stdMat(0xffffff, mats); earMat = stdMat(0x333038, mats); noseM = stdMat(0x333038, mats); }
-          else if (kind === "fox") { fur = stdMat(0xe8732a, mats); belly = stdMat(0xfff1dc, mats); earMat = stdMat(0x7a3d16, mats); noseM = stdMat(0x33231a, mats); }
-          else { fur = stdMat(0xf59a3e, mats); belly = stdMat(0xffdfae, mats); earMat = stdMat(0xf7a8a0, mats); noseM = stdMat(0xe56b7a, mats); }
           var root = new THREE.Group();
           var bodyG = new THREE.Group();
           root.add(bodyG);
-          function leg(side) {
-            var p = new THREE.Group(); p.position.set(0.16 * side, 0.58, 0); bodyG.add(p);
-            part(p, cyl(0.085, 0.095, 0.5, 10), fur, 0, -0.25, 0);
-            part(p, sph(0.11, 12, 10), fur, 0, -0.52, 0.05, 1, 0.62, 1.45);
+          function leg(side) { // stubby legs + feet
+            var p = new THREE.Group(); p.position.set(0.13 * side, 0.30, 0); bodyG.add(p);
+            part(p, cyl(0.065, 0.075, 0.26, 10), fur, 0, -0.13, 0);
+            part(p, sph(0.09, 12, 10), fur, 0, -0.28, 0.045, 1, 0.6, 1.5);
             return p;
           }
           var lLeg = leg(1), rLeg = leg(-1);
-          part(bodyG, sph(0.42, 20, 16), fur, 0, 0.98, 0, 1, 1.12, 0.92);
-          part(bodyG, sph(0.30, 16, 12), belly, 0, 0.92, 0.20, 1, 1.15, 0.62);
-          function arm(side) {
-            var p = new THREE.Group(); p.position.set(0.40 * side, 1.24, 0); bodyG.add(p);
-            var am = (kind === "panda") ? earMat : fur;
-            part(p, cyl(0.075, 0.085, 0.46, 10), am, 0, -0.22, 0);
-            part(p, sph(0.095, 12, 10), am, 0, -0.47, 0);
+          // Small round body — the oversized head is the star
+          part(bodyG, sph(0.31, 20, 16), fur, 0, 0.52, 0, 1, 1.05, 0.88);
+          part(bodyG, sph(0.21, 16, 12), belly, 0, 0.48, 0.155, 1, 1.15, 0.6);
+          function arm(side) { // stubby arms + paws
+            var p = new THREE.Group(); p.position.set(0.28 * side, 0.68, 0); bodyG.add(p);
+            part(p, cyl(0.058, 0.068, 0.30, 10), fur, 0, -0.15, 0);
+            part(p, sph(0.075, 12, 10), fur, 0, -0.32, 0);
             p.rotation.z = 0.25 * side;
             return p;
           }
           var lArm = arm(1), rArm = arm(-1);
-          var head = new THREE.Group(); head.position.set(0, 1.56, 0); bodyG.add(head);
-          part(head, sph(0.335, 22, 18), fur, 0, 0, 0);
-          if (kind === "panda") {
-            part(head, sph(0.085, 10, 8), earMat, 0.13, 0.05, 0.27, 1, 1.25, 0.5);
-            part(head, sph(0.085, 10, 8), earMat, -0.13, 0.05, 0.27, 1, 1.25, 0.5);
-          }
-          part(head, sph(0.15, 14, 12), belly, 0, -0.09, 0.24, 1.25, 0.82, 0.9);
-          part(head, sph(0.05, 10, 8), noseM, 0, -0.03, 0.385, 1.25, 0.8, 0.7);
-          part(head, sph(0.046, 10, 8), dark, 0.125, 0.07, 0.295);
-          part(head, sph(0.046, 10, 8), dark, -0.125, 0.07, 0.295);
-          if (kind === "rabbit") {
-            [-1, 1].forEach(function (s) {
-              var e = new THREE.Group(); e.position.set(0.15 * s, 0.26, 0); e.rotation.z = -0.16 * s; head.add(e);
-              part(e, cyl(0.075, 0.095, 0.52, 10), fur, 0, 0.26, 0, 1, 1, 0.55);
-              part(e, cyl(0.04, 0.05, 0.36, 8), earMat, 0, 0.24, 0.045, 1, 1, 0.4);
-            });
-          } else if (kind === "cat" || kind === "fox") { // pointed ears — the fox's are taller, with dark tips
-            var earH = kind === "fox" ? 0.44 : 0.30;
-            [-1, 1].forEach(function (s) {
-              part(head, cone(0.13, earH, 12), fur, 0.20 * s, 0.30 + earH / 2, 0);
-              part(head, cone(0.07, earH * 0.55, 10), earMat, 0.20 * s, 0.28 + earH / 2, 0.045);
-            });
-          } else {
-            [-1, 1].forEach(function (s) {
-              part(head, sph(0.115, 12, 10), earMat, 0.24 * s, 0.27, 0);
-            });
-          }
-          var tail = new THREE.Group(); tail.position.set(0, 0.82, -0.34); bodyG.add(tail);
-          if (kind === "cat") {
-            part(tail, sph(0.09, 10, 8), fur, 0, 0.05, -0.08);
-            part(tail, sph(0.08, 10, 8), fur, 0, 0.20, -0.13);
-            part(tail, sph(0.07, 10, 8), fur, 0, 0.34, -0.10);
-          } else if (kind === "fox") { // big bushy tail sweeping up, cream tip
-            part(tail, sph(0.13, 12, 10), fur, 0, 0.06, -0.10, 1, 1.1, 1.2);
-            part(tail, sph(0.155, 12, 10), fur, 0, 0.22, -0.17, 1, 1.15, 1.15);
-            part(tail, sph(0.125, 12, 10), belly, 0, 0.40, -0.15, 1, 1.1, 1.1);
-          } else {
-            part(tail, sph(0.10, 10, 8), kind === "bear" ? belly : fur, 0, 0.02, -0.05);
-          }
-          return { root: root, bodyG: bodyG, head: head, lArm: lArm, rArm: rArm, lLeg: lLeg, rLeg: rLeg, tail: tail };
+          /* OVERSIZED round head: diameter 1.06 ≈ 55% of the 1.92 total height */
+          var head = new THREE.Group(); head.position.set(0, 1.08, 0); bodyG.add(head);
+          part(head, sph(0.53, 24, 20), fur, 0, 0, 0);
+          part(head, sph(0.20, 16, 12), belly, 0, -0.14, 0.40, 1.3, 0.85, 0.75); // muzzle patch
+          part(head, sph(0.045, 10, 8), noseM, 0, -0.06, 0.525, 1.3, 0.8, 0.6);   // tiny pink nose
+          part(head, sph(0.034, 10, 8), mouthM, 0, -0.185, 0.50, 0.85, 1.15, 0.45); // tiny open mouth
+          // Happy closed-arc eyes: thin dark crescents (flattened spheres)
+          part(head, sph(0.055, 10, 8), dark, 0.19, 0.08, 0.47, 1.55, 0.30, 0.4);
+          part(head, sph(0.055, 10, 8), dark, -0.19, 0.08, 0.47, 1.55, 0.30, 0.4);
+          // Pink oval BLUSH marks on both cheeks
+          part(head, sph(0.095, 12, 10), blushM, 0.335, -0.10, 0.395, 1.25, 0.75, 0.35);
+          part(head, sph(0.095, 12, 10), blushM, -0.335, -0.10, 0.395, 1.25, 0.75, 0.35);
+          /* Two long upright ears with PINK inner ears. flopSide: -1 or
+             +1 folds that side's ear forward over the head (like GIF 2);
+             0 keeps both ears upright. */
+          var ears = [];
+          [-1, 1].forEach(function (s) {
+            var e = new THREE.Group(); e.position.set(0.20 * s, 0.38, 0); head.add(e);
+            part(e, cyl(0.085, 0.105, 0.40, 12), fur, 0, 0.20, 0, 1, 1, 0.6);
+            part(e, sph(0.085, 12, 10), fur, 0, 0.40, 0, 1, 1.15, 0.6);
+            part(e, cyl(0.045, 0.058, 0.30, 8), innerEar, 0, 0.19, 0.048, 1, 1, 0.4);
+            if (s === flopSide) { e.rotation.x = 1.55; e.rotation.z = -0.35 * s; }
+            else e.rotation.z = -0.14 * s;
+            e.userData.bx = e.rotation.x; e.userData.bz = e.rotation.z;
+            ears.push(e);
+          });
+          // Small round fluffy tail
+          var tail = new THREE.Group(); tail.position.set(0, 0.42, -0.27); bodyG.add(tail);
+          part(tail, sph(0.11, 12, 10), belly, 0, 0.02, -0.04);
+          return { root: root, bodyG: bodyG, head: head, lArm: lArm, rArm: rArm, lLeg: lLeg, rLeg: rLeg, tail: tail, ears: ears };
         }
 
         function createFigure(rec) {
           if (rec.fig || threeState !== "ready" || !T) return null;
           var mats = [];
-          var built = buildAnimal(animalKindFor(rec.key), mats, !!(rec.spot && rec.spot.low));
+          var bh = 0, bkey = String(rec.key || "");
+          for (var bi2 = 0; bi2 < bkey.length; bi2++) bh = (bh * 31 + bkey.charCodeAt(bi2)) >>> 0;
+          var flopSide = (bh % 5 === 2) ? -1 : (bh % 5 === 3) ? 1 : 0; // ~40% of viewers get one flopped ear
+          var sizeK = 0.93 + ((bh >> 3) % 15) / 100;                     // slight per-viewer size variation (0.93–1.07)
+          var built = buildBunny(flopSide, mats, !!(rec.spot && rec.spot.low));
           var group = new THREE.Group();
           group.add(built.root);
           group.rotation.y = Math.random() * Math.PI * 2 - Math.PI; // start facing a random direction, not the front
@@ -1532,11 +1525,11 @@
 
           var fig = {
             rec: rec, group: group, shadow: shadow, glow: glow,
-            mats: mats, modelH: MODEL_H, parts: built,
+            mats: mats, modelH: MODEL_H, parts: built, sizeK: sizeK,
             phase: "crowd", t: 0, opacity: 1,
             heading: Math.random() * Math.PI * 2 - Math.PI, nextHeading: 0,
             animT: Math.random() * 10, seed: Math.random() * Math.PI * 2,
-            routine: -1, rollAt: 0, armPat: 1, armPatEnd: 0,
+            move: -1, moveEnd: 0, moveSide: 1,
             spinP: -1, spinDir: 1, nextSpin: 4 + Math.random() * 12,
             energy: 0.85 + Math.random() * 0.35,
             beatOff: Math.floor(Math.random() * 4) + Math.random() * 0.12,
@@ -1641,43 +1634,38 @@
         }
 
         /* ================================================================
-           FULL-BODY PARTY CHOREOGRAPHY — everything is driven off one
-           beat clock (the background track is 144 BPM, ~0.417s/beat).
-           Every figure runs its own routine (groove step-touch, hip
-           sway, bouncy knee-lifts, party kicks/spins), re-rolled every
-           8–16 beats and never matching its nearest neighbours, with
-           its own beat offset and energy. Legs move INDEPENDENTLY:
-           one leg steps / lifts / kicks while the other stays planted,
-           and the hips shift onto the standing leg with a counter-lean
-           so the weight transfer reads as real dancing. Arm patterns
-           (hands up, alternate swings, claps, points, elbow pumps,
-           side waves) re-roll every 2–4 beats. Stage dancers get the
-           same system at higher energy, with hops and more spins.
+           BUNNY GIF CHOREOGRAPHY — the six dances from the host's
+           bunny GIFs, combined into one random-dancing system and
+           driven off one beat clock (the selected song's BPM). Every
+           figure independently picks a move — DAB-SWING, HIP SHAKE,
+           CUTE FINGER POSE, SLIDE STEP, FACE-FRAME SWAY or STRUT —
+           holds it 4–8 beats (stage dancers switch a bit faster),
+           then switches to a DIFFERENT random move, never matching its
+           nearest neighbours. A light whole-body bounce runs under
+           every move, and stage dancers may add an occasional spin.
            ================================================================ */
         var BEAT = 60 / 144; // seconds per beat — follows the selected song's BPM (default: Monkeys, 144)
         function damp(cur, target, lambda, dt) {
           return cur + (target - cur) * Math.min(1, lambda * dt);
         }
-        var ROUTINE_ARMS = [
-          [1, 4, 0],   // groove: alternate swings, elbow pumps, hands up
-          [5, 0, 1],   // sway: side waves, hands up, gentle swings
-          [2, 3, 4],   // bounce: claps, points, elbow pumps
-          [0, 3, 2, 1] // party: hands up, points, claps, swings
-        ];
-        function pickRoutine(fig) {
+        /* ---- GIF move library ----
+           0 DAB-SWING · 1 HIP SHAKE · 2 CUTE FINGER POSE ·
+           3 SLIDE STEP · 4 FACE-FRAME SWAY · 5 STRUT */
+        var MOVE_COUNT = 6;
+        function pickMove(fig) {
           var others = [];
           for (var i = 0; i < activeFigs.length; i++) {
             var f = activeFigs[i];
             if (f === fig) continue;
-            others.push({ d: Math.abs(f.sx - fig.sx) + Math.abs(f.sy - fig.sy), r: f.routine });
+            others.push({ d: Math.abs(f.sx - fig.sx) + Math.abs(f.sy - fig.sy), m: f.move });
           }
           others.sort(function (a, b) { return a.d - b.d; });
           var near = {};
-          for (var j = 0; j < Math.min(2, others.length); j++) if (others[j].r >= 0) near[others[j].r] = true;
+          for (var j = 0; j < Math.min(2, others.length); j++) if (others[j].m >= 0) near[others[j].m] = true;
           var cand = [], r;
-          for (r = 0; r < 4; r++) if (r !== fig.routine && !near[r]) cand.push(r);
-          if (!cand.length) for (r = 0; r < 4; r++) if (r !== fig.routine) cand.push(r);
-          if (!cand.length) cand = [0, 1, 2, 3];
+          for (r = 0; r < MOVE_COUNT; r++) if (r !== fig.move && !near[r]) cand.push(r);
+          if (!cand.length) for (r = 0; r < MOVE_COUNT; r++) if (r !== fig.move) cand.push(r);
+          if (!cand.length) cand = [0, 1, 2, 3, 4, 5];
           return cand[Math.floor(Math.random() * cand.length)];
         }
 
@@ -1696,6 +1684,10 @@
             P.bodyG.position.x = 0;
             P.bodyG.rotation.z = Math.sin(wt * 0.5) * 0.03;
             P.bodyG.scale.set(1, 1, 1);
+            P.bodyG.rotation.x = 0; P.bodyG.rotation.y = 0;
+            P.head.rotation.y = 0;
+            P.tail.rotation.x = 0;
+            if (P.ears) for (var wi = 0; wi < P.ears.length; wi++) { P.ears[wi].rotation.x = P.ears[wi].userData.bx; P.ears[wi].rotation.z = P.ears[wi].userData.bz + Math.sin(wt * 0.5) * 0.04; }
             P.lLeg.rotation.x = wsw; P.rLeg.rotation.x = -wsw;
             P.lLeg.rotation.z = 0; P.rLeg.rotation.z = 0;
             P.lArm.rotation.x = -wsw * 0.8; P.rArm.rotation.x = wsw * 0.8;
@@ -1707,118 +1699,148 @@
 
           var stageMode = mode === "dance";
           var A = fig.energy * (stageMode ? 1.3 : 0.85); // amplitude scale
-          var gb = elapsed / BEAT;                        // global beat clock
+          var gb = elapsed / BEAT;                        // global beat clock (selected song's BPM)
           var lb = gb + fig.beatOff;                      // this figure's beat clock
           var beatIdx = Math.floor(lb);
           var frac = lb - beatIdx;
           var cyc = ((beatIdx % 4) + 4) % 4;               // beat inside the bar
           var pulse = Math.pow(1 - frac, 2);              // sharp accent ON the beat
           var liftCurve = Math.sin(Math.PI * Math.min(1, frac * 1.12)); // foot rises & lands inside one beat
+          var sway = Math.sin(Math.PI * lb);              // half-beat sway wave
+          var w2 = Math.sin(2 * Math.PI * lb);            // one full wave per beat
+          var fast = Math.sin(4 * Math.PI * lb);          // two quick wiggles per beat
 
-          // Routine re-roll every 8–16 beats, never matching the neighbours
-          if (fig.routine < 0 || gb >= fig.rollAt) {
-            fig.routine = pickRoutine(fig);
-            fig.rollAt = gb + 8 + Math.floor(Math.random() * 3) * 4;
-            fig.armPatEnd = 0;
+          /* Move sequencer: hold each GIF move 4–8 beats (stage
+             dancers 4–6, so they switch a bit faster), then switch to
+             a DIFFERENT random move — never an immediate repeat, and
+             not the move a near neighbour is doing right now. */
+          if (fig.move < 0 || gb >= fig.moveEnd) {
+            fig.move = pickMove(fig);
+            fig.moveEnd = gb + (stageMode ? 4 + Math.floor(Math.random() * 3) : 5 + Math.floor(Math.random() * 4));
+            fig.moveSide = Math.random() < 0.5 ? -1 : 1;
           }
-          // Arm pattern re-roll every 2–4 beats, from the routine's vocabulary
-          if (lb >= fig.armPatEnd) {
-            var vocab = ROUTINE_ARMS[fig.routine];
-            var np = vocab[Math.floor(Math.random() * vocab.length)];
-            if (np === fig.armPat && vocab.length > 1) np = vocab[(vocab.indexOf(np) + 1) % vocab.length];
-            fig.armPat = np;
-            fig.armPatEnd = lb + 2 + Math.floor(Math.random() * 3);
+          var mv = fig.move;
+
+          /* Pose targets (defaults: gentle bounce-in-place) */
+          var tLLx = 0, tRLx = 0, tLLz = 0, tRLz = 0;
+          var tLz = 0.3, tRz = -0.3, tLx = 0, tRx = 0;
+          var bX = 0, bRx = 0, bRy = 0, bRz = sway * 0.03;
+          var hRz = 0, hRx = 0, hRy = 0, tlX = 0, jump = 0;
+          var bobMul = 1;
+
+          if (mv === 0) {            /* 1 — DAB-SWING (GIF 1): one arm sweeps
+             diagonally across the face, the other arm extends out, the
+             head tilts into the sweeping arm; the dab side swaps every
+             2 beats while the body bounces side to side. */
+            var ds = (Math.floor(lb / 2) % 2 === 0 ? 1 : -1) * fig.moveSide;
+            if (ds > 0) { tLz = 2.35; tLx = -0.85; tRz = -1.15; tRx = 0.15; }
+            else { tRz = -2.35; tRx = -0.85; tLz = 1.15; tLx = 0.15; }
+            hRz = -0.35 * ds; hRx = 0.10;
+            if (beatIdx % 2 === 0) tLLx = -liftCurve * 0.5; else tRLx = -liftCurve * 0.5;
+            bX = sway * 0.05 * A; bRz = sway * 0.06;
+          } else if (mv === 1) {     /* 2 — HIP SHAKE (GIF 2): turned partly
+             away, bent slightly, hips/butt wiggle left-right twice per
+             beat and the fluffy tail bounces with them; the head
+             glances back over the shoulder. */
+            bRy = 2.45; bRx = 0.22;
+            bX = fast * 0.045 * A; bRz = fast * 0.10 * A;
+            tlX = Math.abs(fast) * 0.55;
+            tLz = 0.55; tRz = -0.55; tLx = 0.5; tRx = 0.5;
+            tLLx = -0.12 - pulse * 0.10; tRLx = -0.12 - pulse * 0.10;
+            hRy = -1.15; hRz = fast * 0.06;
+            bobMul = 0.6;
+          } else if (mv === 2) {     /* 3 — CUTE FINGER POSE (GIF 3): both
+             hands up at the mouth/cheeks wiggling tiny finger gestures,
+             side-to-side steps, head tilting cutely. */
+            var fw = Math.sin(6 * Math.PI * lb) * 0.09;
+            tLz = 1.85 + fw; tRz = -1.85 - fw; tLx = -1.15 + fw; tRx = -1.15 - fw;
+            if (sway > 0) tLLz = 0.30 * liftCurve; else tRLz = -0.30 * liftCurve;
+            if (beatIdx % 2 === 0) tLLx = -liftCurve * 0.3; else tRLx = -liftCurve * 0.3;
+            bX = sway * 0.055 * A;
+            hRz = sway * 0.30; hRx = -0.05 - pulse * 0.05;
+          } else if (mv === 3) {     /* 4 — SLIDE STEP (GIF 4): sideways
+             moonwalk glide over 2 beats, body leaning into the slide,
+             one hand raised beside the face. */
+            var glide = Math.sin(Math.PI * lb);
+            bX = glide * 0.11 * A; bRz = glide * 0.10;
+            tLLx = glide * 0.55; tRLx = -glide * 0.55;
+            if (fig.moveSide > 0) { tRz = -2.5; tRx = fast * 0.18; tLz = 0.5; tLx = glide * 0.4; }
+            else { tLz = 2.5; tLx = fast * 0.18; tRz = -0.5; tRx = glide * 0.4; }
+            hRz = -glide * 0.10; hRx = 0.06;
+            bobMul = 0.55;
+          } else if (mv === 4) {     /* 5 — FACE-FRAME SWAY (GIF 5): both
+             hands cup the cheeks, hips sway, head bobs. */
+            tLz = 2.05; tRz = -2.05; tLx = -0.75; tRx = -0.75;
+            bX = sway * 0.07 * A; bRz = sway * 0.08;
+            hRx = w2 * 0.09; hRz = sway * 0.10;
+            if (beatIdx % 2 === 0) tLLx = -liftCurve * 0.25; else tRLx = -liftCurve * 0.25;
+          } else {                   /* 6 — STRUT (GIF 6): confident
+             walk-in-place, arms swinging opposite the legs, chest
+             out, a head nod on the beat. */
+            var march = w2;
+            tLLx = march * 0.62; tRLx = -march * 0.62;
+            tLx = -march * 0.75; tRx = march * 0.75; tLz = 0.45; tRz = -0.45;
+            bRx = -0.07; bobMul = 1.4;
+            hRx = pulse * 0.16; if (cyc === 3) hRz = 0.12;
           }
 
-          /* ---- Legs: fully independent. lLift/rLift = how high that
-             foot leaves the ground this beat; lOut/rOut = sideways
-             step-out; hipX = weight shift onto the standing leg. ---- */
-          var lLift = 0, rLift = 0, lOut = 0, rOut = 0, hipX = 0, lPow = 0.62, rPow = 0.62;
-          var swayPh = Math.sin(Math.PI * lb);
-          if (fig.routine === 0) {            // groove: step-touch, L out, together, R out, together
-            if (cyc === 0) { lLift = liftCurve; lOut = 0.4 * liftCurve; hipX = -lLift; }
-            else if (cyc === 2) { rLift = liftCurve; rOut = 0.4 * liftCurve; hipX = rLift; }
-            else hipX = swayPh * 0.35;
-          } else if (fig.routine === 1) {     // sway: heel taps, feet mostly planted, hips do the work
-            if (beatIdx % 2 === 0) lLift = liftCurve * 0.3; else rLift = liftCurve * 0.3;
-            hipX = swayPh * 1.0;
-          } else if (fig.routine === 2) {     // bounce: alternating high knee lifts
-            lPow = rPow = 1.05;
-            if (beatIdx % 2 === 0) { lLift = liftCurve; hipX = -0.55 * liftCurve; }
-            else { rLift = liftCurve; hipX = 0.55 * liftCurve; }
-          } else {                            // party: kicks on 1 & 3, quick steps between
-            if (cyc === 0) { lLift = Math.pow(liftCurve, 0.55) * 1.2; lPow = 1.3; hipX = -0.4; }
-            else if (cyc === 2) { rLift = Math.pow(liftCurve, 0.55) * 1.2; rPow = 1.3; hipX = 0.4; }
-            else if (cyc === 1) { rLift = liftCurve * 0.7; rOut = 0.32 * liftCurve; hipX = 0.5 * liftCurve; }
-            else { lLift = liftCurve * 0.7; lOut = 0.32 * liftCurve; hipX = -0.5 * liftCurve; }
-          }
-          // While hopping (stage), both feet tuck up together
-          var jump = 0;
-          if (stageMode && cyc === 0) jump = Math.sin(Math.PI * Math.min(1, frac * 1.05)) * 0.13 * A;
-          else if (stageMode && fig.routine === 3 && cyc === 2) jump = Math.sin(Math.PI * Math.min(1, frac * 1.05)) * 0.09 * A;
-          if (jump > 0.02) { lLift = Math.max(lLift, 0.45); rLift = Math.max(rLift, 0.45); }
+          // Stage dancers hop on beat 1 for extra energy (not mid hip-shake)
+          if (stageMode && mv !== 1 && cyc === 0) jump = Math.sin(Math.PI * Math.min(1, frac * 1.05)) * 0.10 * A;
+          if (jump > 0.02) { tLLx = Math.min(tLLx, -0.45); tRLx = Math.min(tRLx, -0.45); }
 
-          P.lLeg.rotation.x = damp(P.lLeg.rotation.x, -lLift * lPow * A, 24, dt);
-          P.rLeg.rotation.x = damp(P.rLeg.rotation.x, -rLift * rPow * A, 24, dt);
-          P.lLeg.rotation.z = damp(P.lLeg.rotation.z, lOut * A, 18, dt);
-          P.rLeg.rotation.z = damp(P.rLeg.rotation.z, -rOut * A, 18, dt);
+          /* Legs */
+          P.lLeg.rotation.x = damp(P.lLeg.rotation.x, tLLx * A, 24, dt);
+          P.rLeg.rotation.x = damp(P.rLeg.rotation.x, tRLx * A, 24, dt);
+          P.lLeg.rotation.z = damp(P.lLeg.rotation.z, tLLz * A, 18, dt);
+          P.rLeg.rotation.z = damp(P.rLeg.rotation.z, tRLz * A, 18, dt);
 
-          /* ---- Body: bounce on the beat with a squash on landing,
-             hips shift onto the standing leg, torso counter-leans
-             and rolls against the hips. ---- */
-          var bobY = Math.sin(Math.PI * frac) * 0.05 * A - 0.028 * pulse * A + jump;
+          /* Body: a light whole-body bounce runs under EVERY move,
+             plus the move's own weight shift / lean / turn. */
+          var bobY = (Math.sin(Math.PI * frac) * 0.05 - 0.028 * pulse) * A * bobMul + jump;
           P.bodyG.position.y = damp(P.bodyG.position.y, bobY, 28, dt);
-          P.bodyG.position.x = damp(P.bodyG.position.x, hipX * 0.055 * A, 14, dt);
-          var roll = fig.routine === 1 ? Math.sin(Math.PI * lb) * 0.07 : Math.sin(Math.PI * lb * 0.5) * 0.025;
-          P.bodyG.rotation.z = damp(P.bodyG.rotation.z, hipX * 0.085 * A + roll, 12, dt);
-          var sq = 1 - 0.055 * pulse * A;
-          P.bodyG.scale.set(1 + 0.03 * pulse * A, sq, 1 + 0.03 * pulse * A);
+          P.bodyG.position.x = damp(P.bodyG.position.x, bX, 14, dt);
+          P.bodyG.rotation.z = damp(P.bodyG.rotation.z, bRz * A, 12, dt);
+          P.bodyG.rotation.x = damp(P.bodyG.rotation.x, bRx, 10, dt);
+          P.bodyG.rotation.y = damp(P.bodyG.rotation.y, bRy, 10, dt);
+          var sq = 1 - 0.05 * pulse * A;
+          P.bodyG.scale.set(1 + 0.028 * pulse * A, sq, 1 + 0.028 * pulse * A);
 
-          /* ---- Head: bob & tilt with the groove, countering the torso ---- */
-          P.head.rotation.z = damp(P.head.rotation.z, -P.bodyG.rotation.z * 0.7 + Math.sin(Math.PI * lb + 0.7) * 0.07 * A, 12, dt);
-          P.head.rotation.x = damp(P.head.rotation.x, Math.sin(2 * Math.PI * lb) * 0.06 * A - (jump > 0.03 ? 0.12 : 0), 12, dt);
+          /* Head */
+          P.head.rotation.z = damp(P.head.rotation.z, hRz * A - P.bodyG.rotation.z * 0.5, 12, dt);
+          P.head.rotation.x = damp(P.head.rotation.x, hRx * A, 12, dt);
+          P.head.rotation.y = damp(P.head.rotation.y, hRy, 10, dt);
 
-          /* ---- Arms: pattern vocabulary, re-rolled every 2–4 beats ---- */
-          var lz = 0.3, rz = -0.3, lx = 0, rx = 0;
-          var w2 = Math.sin(2 * Math.PI * lb);
-          if (fig.armPat === 0) {          // both hands up, waving
-            lz = 2.55 + w2 * 0.3 * A; rz = -2.55 - Math.sin(2 * Math.PI * lb + 0.9) * 0.3 * A;
-          } else if (fig.armPat === 1) {   // alternate arm swings
-            lx = w2 * 0.85 * A; rx = -w2 * 0.85 * A; lz = 0.75 + w2 * 0.12; rz = -0.75 + w2 * 0.12;
-          } else if (fig.armPat === 2) {   // claps in front, hands meet on the beat
-            lx = rx = -1.3 - 0.3 * pulse * A; lz = 0.6 - 0.34 * pulse; rz = -0.6 + 0.34 * pulse;
-          } else if (fig.armPat === 3) {   // pointing: one arm up, other down, swap every 2 beats
-            if (Math.floor(lb / 2) % 2 === 0) { lz = 2.95; lx = -0.15; rz = -0.3; rx = 0.25; }
-            else { rz = -2.95; rx = -0.15; lz = 0.3; lx = 0.25; }
-          } else if (fig.armPat === 4) {   // elbow pumps forward on the beat
-            lz = 1.15 + w2 * 0.16; rz = -1.15 - Math.sin(2 * Math.PI * lb + Math.PI) * 0.16;
-            lx = rx = -0.45 - 0.5 * pulse * A;
-          } else {                         // side wave: both arms up, swaying together
-            var wv = Math.sin(Math.PI * lb);
-            lz = 2.2 + wv * 0.45 * A; rz = -2.2 + wv * 0.45 * A;
+          /* Tail (the hip shake bounces it) */
+          P.tail.rotation.x = damp(P.tail.rotation.x, tlX, 12, dt);
+
+          /* Ears sway with the bounce — a flopped ear keeps its fold */
+          if (P.ears) for (var ei = 0; ei < P.ears.length; ei++) {
+            var ear = P.ears[ei];
+            ear.rotation.z = damp(ear.rotation.z, ear.userData.bz + Math.sin(Math.PI * lb + ei * 1.4) * 0.06 * A, 10, dt);
+            ear.rotation.x = damp(ear.rotation.x, ear.userData.bx + Math.sin(2 * Math.PI * lb + ei) * 0.05 * A - (jump > 0.02 ? 0.18 : 0), 10, dt);
           }
-          P.lArm.rotation.z = damp(P.lArm.rotation.z, lz, 16, dt);
-          P.rArm.rotation.z = damp(P.rArm.rotation.z, rz, 16, dt);
-          P.lArm.rotation.x = damp(P.lArm.rotation.x, lx, 16, dt);
-          P.rArm.rotation.x = damp(P.rArm.rotation.x, rx, 16, dt);
 
-          /* ---- Spins: an occasional full 360°, more often for the
-             party routine and for stage dancers. Applied to the model
-             root so it never fights the stage-spot pinning. ---- */
-          if (fig.spinP < 0 && gb >= fig.nextSpin) {
+          /* Arms */
+          P.lArm.rotation.z = damp(P.lArm.rotation.z, tLz, 16, dt);
+          P.rArm.rotation.z = damp(P.rArm.rotation.z, tRz, 16, dt);
+          P.lArm.rotation.x = damp(P.lArm.rotation.x, tLx, 16, dt);
+          P.rArm.rotation.x = damp(P.rArm.rotation.x, tRx, 16, dt);
+
+          /* Occasional full spin — stage dancers only (incl. the VIP).
+             Applied to the model root so it never fights the
+             stage-spot pinning. */
+          if (fig.spinP < 0 && stageMode && gb >= fig.nextSpin) {
             fig.spinP = 0;
             fig.spinDir = Math.random() < 0.5 ? -1 : 1;
-            fig.nextSpin = gb + (fig.routine === 3
-              ? (stageMode ? 8 : 14) + Math.random() * 8
-              : (stageMode ? 16 : 26) + Math.random() * 14);
+            fig.nextSpin = gb + 10 + Math.random() * 10;
           }
           if (fig.spinP >= 0) {
             fig.spinP += dt / (BEAT * 2); // one turn over 2 beats
             if (fig.spinP >= 1) { fig.spinP = -1; P.root.rotation.y = 0; }
             else {
-              var sp = fig.spinP;
-              var ease = sp < 0.5 ? 2 * sp * sp : 1 - Math.pow(-2 * sp + 2, 2) / 2;
-              P.root.rotation.y = ease * Math.PI * 2 * fig.spinDir;
+              var sp2 = fig.spinP;
+              var ease2 = sp2 < 0.5 ? 2 * sp2 * sp2 : 1 - Math.pow(-2 * sp2 + 2, 2) / 2;
+              P.root.rotation.y = ease2 * Math.PI * 2 * fig.spinDir;
             }
           }
         }
