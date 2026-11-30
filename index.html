@@ -1334,7 +1334,8 @@
            pose pictures he sent (backgrounds cut out), standing on
            the floor/stage spots by the same screen-space anchoring
            as always. Per-viewer variation is only a slight size
-           change and mirroring, from a hash of their key. The dance
+           change, from a hash of their key — the dance itself is
+           identical for everyone. The dance
            itself is the pose sequence below — no modelled character
            and no external model files any more.
            ================================================================ */
@@ -1492,10 +1493,8 @@
             heading: Math.random() * Math.PI * 2 - Math.PI, nextHeading: 0,
             animT: Math.random() * 10, seed: Math.random() * Math.PI * 2,
             move: -1, moveEnd: 0, moveSide: 1,
-            sideBase: Math.random() < 0.5 ? -1 : 1,
-            spinP: -1, spinDir: 1, nextSpin: 4 + Math.random() * 12,
-            energy: 0.85 + Math.random() * 0.35,
-            beatOff: Math.random() * 0.35, // sub-beat offset only: keeps the bounce organic while the MOVE sequence stays locked to the shared clock
+            energy: 1, // fixed for every figure: same amplitude, so every dancer's movement is identical
+            beatOff: 0, // fixed at zero: every figure bounces on the SAME global beat — strict lock-step, no per-figure timing offset
             sx: rec.spot.x, sy: rec.spot.feetY, sh: rec.spot.h,
             path: null, pathIdx: 0, segT: 0, segDur: 0, pathTotal: 0, pathDurTotal: 0,
             dur: 12, danceEnd: 0
@@ -1570,18 +1569,16 @@
         }
 
         /* Facings: the GIF poses are flat stickers that always face
-           the camera — the back view is one of the six poses itself,
-           not a turned figure. "Turning" is done by mirroring the
-           sprite: walkers face their walking direction (set in
-           stepAlongPath), stage dancers face forward (mirrored by
-           their per-viewer side, so the line doesn't look cloned),
-           and floor dancers flip over now and then. */
+           the camera exactly as drawn — the back view is one of the
+           six poses itself, not a turned figure. Dancing figures are
+           NEVER mirrored and never flip: every dancer shows the pose
+           pixel-for-pixel as the host sent it. The ONLY mirroring in
+           the whole scene is a walker in transit facing its walking
+           direction (set in stepAlongPath); the moment it arrives
+           and starts dancing it faces forward, unmirrored, like
+           everyone else. */
         function faceHeading(fig, dt, onStage) {
-          if (onStage) { fig.flip = fig.sideBase; return; }
-          if (!fig.nextHeading || elapsed >= fig.nextHeading) {
-            if (Math.random() < 0.45) fig.flip = -(fig.flip || 1);
-            fig.nextHeading = elapsed + 3 + Math.random() * 4.5;
-          }
+          fig.flip = 1; // dancing (floor or stage): face forward, exactly as in the GIF — no mirroring, no random flips
         }
 
         /* ================================================================
@@ -1597,10 +1594,15 @@
            sways side to side, the cute pose bobs and squashes, the
            strut marches, the finger pose leans and wiggles, the
            arm-sweep slides across, and the back view wiggles its
-           hips double-time. A figure's beatOff is only a sub-beat
-           bounce offset so the crowd doesn't move like robots.
-           Walking to and from the stage uses the strut pose, and
-           stage dancers may add an occasional full spin.
+           hips double-time. The motion is STRICT LOCK-STEP: every
+           figure reads the same global clock with the same fixed
+           amplitude — no per-figure timing offsets, no random
+           energy, no mirroring, no spins or any other move that is
+           not in the GIF pictures — so at any instant every dancer
+           on the floor and on the stage is in exactly the same pose
+           doing exactly the same movement, limb for limb. Walking
+           to and from the stage uses the strut pose, stepping on
+           the same global beat.
            ================================================================ */
         var BEAT = 60 / 144; // seconds per beat — follows the selected song's BPM (default: Monkeys, 144)
         function damp(cur, target, lambda, dt) {
@@ -1613,9 +1615,9 @@
           fig.animT += dt;
           var mode = fig.phase === "dance" ? "dance" : (fig.phase === "walkOut" || fig.phase === "walkBack") ? "walk" : "crowd";
           var stageMode = mode === "dance";
-          var A = fig.energy * (stageMode ? 1.3 : 0.85); // amplitude scale
+          var A = stageMode ? 1.3 : 0.85;                 // amplitude scale — identical for every figure (stage dancers bigger, floor dancers smaller, nothing per-viewer)
           var gb = elapsed / BEAT;                        // global beat clock (selected song's BPM)
-          var lb = gb + fig.beatOff;                      // this figure's bounce clock
+          var lb = gb;                                    // the bounce clock IS the global clock: no per-figure offset, so all 20 repetitions land together
           var frac = lb - Math.floor(lb);
           var pulse = Math.pow(1 - frac, 2);              // sharp accent ON the beat
           var bounce = Math.abs(Math.sin(Math.PI * lb));  // one bounce per beat — one repetition of the pose
@@ -1625,11 +1627,9 @@
 
           var pose, rot = 0, ox = 0, oy = 0, squash = 1;
           if (mode === "walk") {
-            pose = 2; // the strut pose walks the figure to and from the stage
-            var wt = fig.animT * 8.5 + fig.seed;
-            oy = Math.abs(Math.sin(wt)) * 0.05;
-            rot = Math.sin(wt) * 0.045;
-            fig.spinP = -1;
+            pose = 2; // the strut pose walks the figure to and from the stage, stepping on the same global beat as everyone else
+            oy = bounce * 0.05;
+            rot = w1 * 0.045;
           } else {
             /* Pose sequencer — read straight off the GLOBAL beat
                clock: 20 beats (20 repetitions) per pose, poses in
@@ -1644,7 +1644,7 @@
             } else if (pose === 2) {   // STRUT: marching bounce in place
               oy = bounce * 0.06 * A; rot = w2 * 0.035 * A;
             } else if (pose === 3) {   // FINGER POSE: held lean with a cute wiggle
-              rot = 0.05 * (fig.flip || 1) + w2 * 0.05 * A; ox = w1 * 0.03 * A; oy = bounce * 0.045 * A;
+              rot = 0.05 + w2 * 0.05 * A; ox = w1 * 0.03 * A; oy = bounce * 0.045 * A;
             } else if (pose === 4) {   // ARM SWEEP: slide side to side
               ox = w1 * 0.065 * A; rot = w1 * 0.06 * A; oy = bounce * 0.05 * A;
             } else {                   // BACK VIEW: double-time hip wiggle
@@ -1660,27 +1660,13 @@
           var effPose = (fig.pose >= 0 && POSE_TEX[fig.pose]) ? fig.pose : 0;
           var asp = POSE_ASPECT[effPose] || 0.7;
 
-          /* Occasional full spin — stage dancers only (incl. the VIP) */
-          var spinRot = 0;
-          if (fig.spinP < 0 && stageMode && gb >= fig.nextSpin) {
-            fig.spinP = 0;
-            fig.spinDir = Math.random() < 0.5 ? -1 : 1;
-            fig.nextSpin = gb + 10 + Math.random() * 10;
-          }
-          if (fig.spinP >= 0) {
-            fig.spinP += dt / (BEAT * 2); // one turn over 2 beats
-            if (fig.spinP >= 1) fig.spinP = -1;
-            else {
-              var sp2 = fig.spinP;
-              var ease2 = sp2 < 0.5 ? 2 * sp2 * sp2 : 1 - Math.pow(-2 * sp2 + 2, 2) / 2;
-              spinRot = ease2 * Math.PI * 2 * fig.spinDir;
-            }
-          }
-
-          var flip = fig.flip || 1;
+          /* No spins, no extra moves: the rotation is only the
+             pose's own sway from the table above — anything else
+             would be a move that is not in the host's GIFs. */
+          var flip = mode === "walk" ? (fig.flip || 1) : 1; // in transit a walker faces its direction; while dancing, never mirrored
           P.sprite.scale.set(MODEL_H * asp * flip, MODEL_H * squash, 1);
           P.sprite.position.set(ox, oy, 0);
-          P.smat.rotation = rot + spinRot;
+          P.smat.rotation = rot;
         }
 
         function beginDance(fig) {
@@ -1695,7 +1681,7 @@
           }
           fig.t = 0;
           fig.danceEnd = rec.isVip ? Infinity : elapsed + fig.dur + (rec.extraDur || 0); // VIP: no timer, dances until they leave
-          fig.nextHeading = 0; // fresh random facing for the stage set (front-ish favoured)
+          fig.nextHeading = 0; // facing reset: on stage the figure faces forward, exactly as in the GIF
           rec.extraDur = 0;
           rec.el.classList.add("dancing");
           refreshParty();
@@ -1748,7 +1734,7 @@
                 rec.state = "crowd";
                 fig.phase = "crowd";
                 fig.t = 0;
-                fig.nextHeading = 0; // back on the floor: pick a fresh random facing
+                fig.nextHeading = 0; // back on the floor: faces forward again, like everyone else
                 if (rec.expired) { fig.phase = "fadeOut"; fig.t = 0; }
                 drainDanceQueue();
               }
