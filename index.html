@@ -274,7 +274,7 @@
         box-shadow: 0 2px 8px rgba(0,0,0,.4);
       }
       .tag.dancing .pill { border-color: #ffe066; color: #fff6d8; animation: pillBounce .46s ease-in-out infinite alternate; }
-      .tag.onstage .pill, .tag.dancing .pill { font-size: clamp(9px, 2.5vw, 12px); max-width: 120px; padding: 1px 9px; }
+      .tag.onstage .pill, .tag.dancing .pill { font-size: clamp(8.5px, 2.3vw, 11.5px); max-width: 74px; padding: 1px 7px; }
       .tag.onstage .pill { background: linear-gradient(90deg, #b81d5f, #c96a12); border-color: #ffe066; color: #fff6d8; }
       /* VIP: gold pill with a small VIP chip — wins over the on-stage
          gradient so the host can spot the VIP anywhere, floor or stage. */
@@ -528,7 +528,7 @@
         <div class="vip-settings">
           <label for="vipInput">VIP အကောင့် (TikTok @username)</label>
           <input id="vipInput" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@vip_username" />
-          <p class="hint">ဒီ အကောင့် Live ထဲ ဝင်လာတာနဲ့ stage အလယ်မှာ တန်းတက် ကပြီး၊ Live ထဲက ထွက်သွားမှသာ ပြန်ဆင်းပါမယ်။ အလယ် နေရာကို VIP အတွက် သီးသန့် ဖယ်ထားပြီး Gift သမားတွေက ဘေးက နေရာ ၂ ခုပဲ ရပါမယ်။ ချိတ်ဆက်မှု ပြတ်သွားရင်လည်း VIP ပြန်ဆင်းပါမယ် — မဆင်းသေးရင် အောက်က ခလုတ်နဲ့ လက်ဖြင့် ဆင်းခိုင်းနိုင်ပါတယ်။</p>
+          <p class="hint">ဒီ အကောင့် Live ထဲ ဝင်လာတာနဲ့ stage အလယ်မှာ တန်းတက် ကပြီး၊ Live ထဲက ထွက်သွားမှသာ ပြန်ဆင်းပါမယ်။ အလယ် နေရာကို VIP အတွက် သီးသန့် ဖယ်ထားပြီး Gift သမားတွေက ဘေးက နေရာ ၄ ခု (ဘယ် ၂ ခု၊ ညာ ၂ ခု) ပဲ ရပါမယ် — stage ပေါ်မှာ စုစုပေါင်း ၅ ယောက်အထိ ကနိုင်ပါတယ်။ Gift ရဲ့ stage အချိန်က စိန် ၁ လုံး = စက္ကန့် ၃၀ နှုန်းပါ (ထပ်ပေးရင် အချိန် ထပ်ပေါင်းပါတယ်)။ ချိတ်ဆက်မှု ခဏ ပြတ်ပြီး ပြန်ချိတ်မိရင် VIP မဆင်းပါဘူး — မဆင်းသေးရင် အောက်က ခလုတ်နဲ့ လက်ဖြင့် ဆင်းခိုင်းနိုင်ပါတယ်။</p>
           <div class="row">
             <button class="btn" id="vipDownBtn" type="button">VIP ပြန်ဆင်း</button>
           </div>
@@ -577,7 +577,7 @@
         var SERVER = "wss://tiktok-live-connector-xzp6.onrender.com/ws";
         var MAX_CROWD = 50;
         var MEMBER_TTL = 5 * 60 * 1000;
-        var MAX_DANCERS = 3;
+        var MAX_DANCERS = 5;
         var MODEL_H = 1.92; // animal figure height in group space (feet to ear tips)
 
         var stage = document.getElementById("stage");
@@ -650,11 +650,22 @@
           return spots;
         })();
         CROWD_SPOTS.forEach(function (s) { s.takenBy = null; });
-        var DANCE_SPOTS = [ // ON the raised stage platform (feet on its top surface, ~59% line)
-          { x: 28, feetY: 59.2, h: 0.215, takenBy: null },
-          { x: 50, feetY: 59.6, h: 0.220, takenBy: null },
-          { x: 72, feetY: 59.2, h: 0.215, takenBy: null }
+        /* ON the raised stage platform (feet on its top surface, ~59%
+           line): FIVE spots — centre + two left + two right — so up to
+           5 dancers fit across the platform at once (the VIP in the
+           centre plus up to 4 gifters, or 5 gifters with no VIP).
+           Figures are smaller than the old 3-spot layout so all five
+           fit side by side without overlapping. The CENTRE spot is
+           the VIP's alone: gift dancers are only ever assigned one of
+           the four side spots. */
+        var DANCE_SPOTS = [
+          { x: 14, feetY: 59.0, h: 0.150, takenBy: null },
+          { x: 32, feetY: 59.3, h: 0.158, takenBy: null },
+          { x: 50, feetY: 59.6, h: 0.166, takenBy: null },
+          { x: 68, feetY: 59.3, h: 0.158, takenBy: null },
+          { x: 86, feetY: 59.0, h: 0.150, takenBy: null }
         ];
+        var CENTRE_IDX = 2; // DANCE_SPOTS index of the centre spot — VIP only, never given to a gift dancer
 
         /* ---------------- Members (one per viewer) ---------------- */
         var members = {};     // key -> member record
@@ -664,16 +675,21 @@
         /* ---------------- VIP account ----------------
            ONE TikTok account can be named VIP in the panel. The moment
            that account shows up (join, or its first chat/gift) its
-           character takes the CENTRE stage spot and dances there with
-           NO timer — it is never rotated out and the crowd-replacement
-           rule never evicts it. The centre spot stays reserved while
-           the VIP is on stage, so gift dancers only get the two side
-           spots. The VIP comes down when they leave: TikTok/the
-           connector sends no leave event, so the reliable signals are
-           the room connection ending/dropping and the host's manual
-           "VIP ပြန်ဆင်း" button in the panel. */
+           character takes the CENTRE stage spot and dances there
+           PINNED: NO timer, no eviction, no slot reassignment — the
+           centre spot is exclusively theirs and gift dancers only
+           ever take the four side spots, so nothing in the slot,
+           queue or crowd logic can move the VIP while they are
+           present. The VIP comes down only when they truly leave:
+           TikTok/the connector sends no leave event, so the signals
+           are the room ending (server "ended"), the host pressing
+           Disconnect, the host's manual "VIP ပြန်ဆင်း" button — or
+           the feed socket staying down past a long grace period (a
+           brief socket flap that reconnects never takes them down,
+           because they never left the Live). */
         var vipName = "";       // normalized VIP username (lowercase, no leading @)
         var vipStageKey = null; // member key of the VIP while they hold the centre spot
+        var vipGraceTimer = null; // pending "connection truly gone" countdown for the VIP
         function normUser(s) {
           return String(s == null ? "" : s).trim().replace(/^@+/, "").toLowerCase();
         }
@@ -691,8 +707,8 @@
         }
         function freeDanceSpot() {
           for (var i = 0; i < DANCE_SPOTS.length; i++) {
+            if (i === CENTRE_IDX) continue; // the centre spot belongs to the VIP alone — gift dancers NEVER take it
             if (DANCE_SPOTS[i].takenBy) continue;
-            if (i === 1 && vipStageKey) continue; // centre spot is reserved for the VIP
             return DANCE_SPOTS[i];
           }
           return null;
@@ -730,7 +746,7 @@
             state: "crowd", // crowd | toDance | dancing | toCrowd
             danceSpot: null, danceEnd: 0, extraDur: 0,
             giftName: "", giftCount: 1, queued: false,
-            expired: false, ttlTimer: null, fbTimer: null, fbDancing: false,
+            expired: false, ttlTimer: null, fbTimer: null, fbDancing: false, fbEndsAt: 0,
             isVip: false, vipStage: false, vipHeld: false, vipPending: false
           };
           members[key] = rec;
@@ -751,6 +767,7 @@
           }
           if (rec.ttlTimer) clearTimeout(rec.ttlTimer);
           rec.ttlTimer = setTimeout(function () {
+            if (rec.isVip) return; // the VIP never times out, even if this timer was armed before they were marked
             if (rec.state !== "crowd" || rec.queued || rec.fbDancing) { rec.expired = true; return; }
             removeMember(rec.key);
           }, MEMBER_TTL);
@@ -803,7 +820,8 @@
            are busy, walk them back to the floor and re-queue the rest
            of their dance. */
         function displaceFromCentre(other) {
-          var centre = DANCE_SPOTS[1];
+          if (!other || other.isVip) return; // the VIP is never displaced from anywhere
+          var centre = DANCE_SPOTS[CENTRE_IDX];
           if (other.danceSpot === centre) { centre.takenBy = null; other.danceSpot = null; }
           var remain;
           if (other.state === "dancing" && other.fig) remain = Math.max(4, other.fig.danceEnd - elapsed);
@@ -839,7 +857,7 @@
           if (threeState === "failed") { vipFallbackUp(rec); return; }
           if (!rec.fig) { rec.vipPending = true; return; } // figure not built yet; createFigure re-calls this
           rec.vipPending = false;
-          var centre = DANCE_SPOTS[1];
+          var centre = DANCE_SPOTS[CENTRE_IDX];
           if (rec.state === "dancing" && rec.danceSpot === centre) {
             // already dancing on the centre spot as a gift dancer:
             // just make it permanent — no walk, no timer any more
@@ -900,6 +918,22 @@
             buildPath(rec.fig, { x: rec.spot.x, y: rec.spot.feetY, h: rec.spot.h });
             refreshParty();
           }
+        }
+        /* The feed socket flapping (connector restart, network blip)
+           must not throw the VIP off the centre: they only come down
+           when the connection is REALLY gone. A socket close starts a
+           2-minute grace countdown; a reconnect (or the room's own
+           "ended" status, or the host disconnecting) cancels/resolves
+           it immediately. */
+        function armVipGrace() {
+          if (vipGraceTimer) return;
+          vipGraceTimer = setTimeout(function () {
+            vipGraceTimer = null;
+            vipDown(currentVipRec(), false); // feed still down after the grace period: connection truly gone
+          }, 120000);
+        }
+        function cancelVipGrace() {
+          if (vipGraceTimer) { clearTimeout(vipGraceTimer); vipGraceTimer = null; }
         }
         /* No-WebGL fallback: the VIP's tag bounces on their floor spot
            permanently — no timer, and they take one of the fallback
@@ -1165,10 +1199,15 @@
         /* ---------------- Dance requests ---------------- */
         var elapsed = 0; // seconds, advanced by the render loop (and a wall clock fallback)
 
+        /* Stage time is bought with diamonds: 1 diamond = 30 seconds
+           on stage (a 1-diamond Rose = 30s, a 10-diamond gift = 300s).
+           A repeat gift while the giver is already on stage ADDS its
+           diamonds' time to their remaining time — no cap. */
+        var DANCE_SECS_PER_DIAMOND = 30;
         function danceDuration(msg) {
           var d = parseInt(msg && msg.diamondCount, 10);
-          if (!isFinite(d) || d < 0) d = 0;
-          return Math.min(30, 12 + d); // 12s base + 1s per diamond, capped at 30s
+          if (!isFinite(d) || d < 1) d = 1;
+          return d * DANCE_SECS_PER_DIAMOND;
         }
 
         function requestDance(rec, msg) {
@@ -1188,8 +1227,8 @@
 
           if (threeState === "failed") { fallbackDance(rec, dur); return; }
 
-          if (rec.state === "dancing" && rec.fig) { // already on stage: extend the show
-            rec.fig.danceEnd = Math.min(rec.fig.danceEnd + dur, elapsed + 45);
+          if (rec.state === "dancing" && rec.fig) { // already on stage: ADD the new gift's time to the remaining time
+            rec.fig.danceEnd = Math.max(rec.fig.danceEnd, elapsed) + dur;
             confettiBurst(rec.fig.sx, 30, 10);
                         return;
           }
@@ -1221,8 +1260,9 @@
             var rec = members[item.key];
             if (!rec) continue;
             rec.queued = false;
+            if (rec.isVip && rec.vipStage) continue; // a queued item can never touch the pinned VIP — drop it
             if (rec.state !== "crowd") { // busy again meanwhile: re-queue at the back
-              if (rec.state === "dancing" && rec.fig) rec.fig.danceEnd = Math.min(rec.fig.danceEnd + item.dur, elapsed + 45);
+              if (rec.state === "dancing" && rec.fig) rec.fig.danceEnd = Math.max(rec.fig.danceEnd, elapsed) + item.dur;
               else if (rec.state === "toDance") rec.extraDur += item.dur;
               else { danceQueue.push(item); rec.queued = true; }
               continue;
@@ -1249,9 +1289,11 @@
         var fbActive = 0;
         function fallbackDance(rec, dur) {
           rec.giftName = rec.giftName || "လက်ဆောင်";
-          if (rec.fbDancing) { // extend
+          if (rec.fbDancing) { // a repeat gift ADDS its time to the remaining time
+            var remain = Math.max(0, (rec.fbEndsAt || 0) - Date.now());
             if (rec.fbTimer) clearTimeout(rec.fbTimer);
-            rec.fbTimer = setTimeout(function () { endFallbackDance(rec); }, dur * 1000);
+            rec.fbEndsAt = Date.now() + remain + dur * 1000;
+            rec.fbTimer = setTimeout(function () { endFallbackDance(rec); }, remain + dur * 1000);
                         return;
           }
           if (fbActive >= MAX_DANCERS) { queueDance(rec, dur); return; }
@@ -1260,11 +1302,13 @@
           rec.el.classList.add("onstage");
           refreshParty();
                     confettiBurst(rec.spot.x, 30, 14);
+          rec.fbEndsAt = Date.now() + dur * 1000;
           rec.fbTimer = setTimeout(function () { endFallbackDance(rec); }, dur * 1000);
         }
         function endFallbackDance(rec) {
           rec.fbDancing = false;
           rec.fbTimer = null;
+          rec.fbEndsAt = 0;
           fbActive = Math.max(0, fbActive - 1);
           rec.el.classList.remove("onstage");
           refreshParty();
@@ -1800,6 +1844,7 @@
 
         function endDance(fig) {
           var rec = fig.rec;
+          if (rec.isVip && rec.vipStage) return; // PINNED: the VIP's centre dance has no timer and a timer can never end it
           if (rec.danceSpot) { rec.danceSpot.takenBy = null; rec.danceSpot = null; }
           rec.el.classList.remove("dancing");
           rec.state = "toCrowd";
@@ -2581,8 +2626,8 @@
             var msg;
             try { msg = JSON.parse(ev.data); } catch (e) { return; }
             if (msg.type === "status") {
-              if (msg.state === "ended") { serverEnded = true; setStatus("ended"); vipDown(currentVipRec(), false); }
-              else if (msg.state === "connected") setStatus("connected");
+              if (msg.state === "ended") { serverEnded = true; setStatus("ended"); cancelVipGrace(); vipDown(currentVipRec(), false); }
+              else if (msg.state === "connected") { cancelVipGrace(); setStatus("connected"); }
               else if (msg.state === "waiting") setStatus("waiting");
               else if (msg.state === "connecting") setStatus("connecting");
               else if (msg.state === "disconnected") setStatus("disconnected");
@@ -2593,7 +2638,13 @@
           };
           sock.onclose = function () {
             if (ws === sock) ws = null;
-            vipDown(currentVipRec(), false); // connection dropped/ended: the VIP leaves the stage
+            /* A dropped socket is NOT the VIP leaving the Live: the
+               page reconnects on its own, so the VIP stays pinned at
+               the centre through the flap. Only if the feed stays down
+               past the grace period (2 minutes — long enough for the
+               connector server to wake and reconnect) is the
+               connection treated as truly gone and the VIP sent down. */
+            if (!manualClose && !serverEnded) armVipGrace();
             if (!manualClose && !serverEnded) {
               setStatus("retry");
               scheduleReconnect();
@@ -2623,6 +2674,7 @@
           panel.classList.remove("open");
         }
         function disconnect() {
+          cancelVipGrace();
           vipDown(currentVipRec(), false);
           manualClose = true;
           if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
@@ -2741,7 +2793,7 @@
             var r = currentVipRec();
             return {
               vipName: vipName,
-              centreTakenBy: DANCE_SPOTS[1].takenBy,
+              centreTakenBy: DANCE_SPOTS[CENTRE_IDX].takenBy,
               vipStageKey: vipStageKey,
               vip: r ? {
                 key: r.key, state: r.state,
