@@ -355,6 +355,25 @@
       .btn.ghost { background: rgba(24,12,44,.65); }
       .btn.music-on { background: linear-gradient(90deg, #b81d5f, #c96a12); border-color: #ffe066; color: #fff6d8; }
 
+      /* ---------- Permanent announcement banner ----------
+         Always on screen, directly under the connection bar: tells
+         viewers that following earns 1 minute on stage and gifts
+         earn stage time too. Never rotates, never hides, and sits
+         in the empty band between the bar and the disco ball, so it
+         covers neither the stage line nor the crowd. */
+      .announce {
+        position: absolute; left: 50%; transform: translateX(-50%);
+        top: calc(52px + env(safe-area-inset-top, 0px));
+        z-index: 19; pointer-events: none;
+        max-width: calc(100% - 20px); width: max-content;
+        text-align: center;
+        background: rgba(26,12,50,.85); border: 1px solid rgba(255,150,220,.55);
+        border-radius: 999px; padding: 4px 14px;
+        color: #ffeef9; font-size: clamp(11px, 3vw, 13px); font-weight: 600; line-height: 1.55;
+        text-shadow: 0 1px 3px rgba(0,0,0,.6);
+        box-shadow: 0 4px 14px rgba(0,0,0,.4);
+      }
+
       /* ---------- VIP settings (panel) ---------- */
       .vip-settings, .test-settings {
         margin-top: 12px; padding-top: 12px;
@@ -439,7 +458,7 @@
 
       /* ---------- Toasts ---------- */
       #toasts {
-        position: absolute; top: 58px; left: 0; right: 0; z-index: 25;
+        position: absolute; top: 108px; left: 0; right: 0; z-index: 25;
         display: flex; flex-direction: column; align-items: center; gap: 6px;
         pointer-events: none; padding: 0 14px;
         transition: top .35s ease;
@@ -508,6 +527,9 @@
         <button class="btn" id="panelBtn" type="button">ချိတ်ရန်</button>
       </div>
 
+      <!-- Permanent announcement: always visible -->
+      <div class="announce">Follow လုပ်ရင် စင်ပေါ် ၁ မိနစ် ကနိုင်ပါတယ် • Gift ပေးရင်လည်း စင်ပေါ်မှာ ကနိုင်ပါတယ်</div>
+
       <!-- Background party music: "Monkeys Spinning Monkeys" by Kevin MacLeod (incompetech.com), CC BY 4.0 -->
       <audio id="bgm" src="party-bgm.mp3" loop preload="auto"></audio>
 
@@ -528,7 +550,7 @@
         <div class="vip-settings">
           <label for="vipInput">VIP အကောင့် (TikTok @username)</label>
           <input id="vipInput" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@vip_username" />
-          <p class="hint">ဒီ အကောင့် Live ထဲ ဝင်လာတာနဲ့ stage အလယ်မှာ တန်းတက် ကပြီး၊ Live ထဲက ထွက်သွားမှသာ ပြန်ဆင်းပါမယ်။ အလယ် နေရာကို VIP အတွက် သီးသန့် ဖယ်ထားပြီး Gift သမားတွေက ဘေးက နေရာ ၄ ခု (ဘယ် ၂ ခု၊ ညာ ၂ ခု) ပဲ ရပါမယ် — stage ပေါ်မှာ စုစုပေါင်း ၅ ယောက်အထိ ကနိုင်ပါတယ်။ Gift ရဲ့ stage အချိန်က စိန် ၁ လုံး = စက္ကန့် ၃၀ နှုန်းပါ (ထပ်ပေးရင် အချိန် ထပ်ပေါင်းပါတယ်)။ ချိတ်ဆက်မှု ခဏ ပြတ်ပြီး ပြန်ချိတ်မိရင် VIP မဆင်းပါဘူး — မဆင်းသေးရင် အောက်က ခလုတ်နဲ့ လက်ဖြင့် ဆင်းခိုင်းနိုင်ပါတယ်။</p>
+          <p class="hint">ဒီ အကောင့် Live ထဲ ဝင်လာတာနဲ့ stage အလယ်မှာ တန်းတက် ကပြီး၊ Live ထဲက ထွက်သွားမှသာ ပြန်ဆင်းပါမယ်။ Stage တက်သူတိုင်းက အလယ်ကနေ စတက်ရပါတယ် — VIP မရှိသေးရင် ပထမဆုံး တက်သူက အလယ်မှာ ကပြီး၊ နောက်တက်သူတွေက ဘေးနေရာတွေ (ဘယ် ၂ ခု၊ ညာ ၂ ခု) ကို အလယ်ကနေ ဆလိုက်ရွှေ့ပြီး ကပါတယ်။ VIP ဝင်လာရင်တော့ အလယ်ကို VIP က ယူပြီး အလယ်မှာ ကနေသူက လွတ်နေတဲ့ ဘေးနေရာကို ရွှေ့ကပါတယ် (ဘေးနေရာ မလွတ်ရင် ကျန်တဲ့ အချိန်နဲ့ ပြန်တန်းစီပါတယ်) — stage ပေါ်မှာ စုစုပေါင်း ၅ ယောက်အထိ ကနိုင်ပါတယ်။ Follow လုပ်တဲ့ လူသစ်လည်း stage ပေါ် ၁ မိနစ် တက်ကနိုင်ပါတယ်။ Gift ရဲ့ stage အချိန်က စိန် ၁ လုံး = စက္ကန့် ၃၀ နှုန်းပါ (ထပ်ပေးရင် အချိန် ထပ်ပေါင်းပါတယ်)။ ချိတ်ဆက်မှု ခဏ ပြတ်ပြီး ပြန်ချိတ်မိရင် VIP မဆင်းပါဘူး — မဆင်းသေးရင် အောက်က ခလုတ်နဲ့ လက်ဖြင့် ဆင်းခိုင်းနိုင်ပါတယ်။</p>
           <div class="row">
             <button class="btn" id="vipDownBtn" type="button">VIP ပြန်ဆင်း</button>
           </div>
@@ -565,12 +587,13 @@
         </div>
         <div class="test-settings">
           <label>🧪 Test ခလုတ်များ (စမ်းသပ်ရန် — ယာယီ)</label>
-          <p class="hint">Live မချိတ်ဘဲ စမ်းကြည့်ရန် ခလုတ်များ: လူထည့်တာ၊ Gift ပေးတာ (stage တက်ကတာ)၊ VIP ဝင်တာတွေကို ဒီခလုတ်တွေနဲ့ စမ်းနိုင်ပါတယ်။</p>
+          <p class="hint">Live မချိတ်ဘဲ စမ်းကြည့်ရန် ခလုတ်များ: လူထည့်တာ၊ Gift ပေးတာ (stage တက်ကတာ)၊ Follow လုပ်တာ (လူသစ် တစ်ယောက် stage ပေါ် ၁ မိနစ် တက်ကတာ)၊ VIP ဝင်တာတွေကို ဒီခလုတ်တွေနဲ့ စမ်းနိုင်ပါတယ်။</p>
           <div class="row">
             <button class="btn" id="testJoinBtn" type="button">👥 လူ ၁၀ ယောက် ထည့်</button>
             <button class="btn" id="testGiftBtn" type="button">🎁 Gift ပေး (stage တက်)</button>
           </div>
           <div class="row">
+            <button class="btn" id="testFollowBtn" type="button">➕ Follow စမ်းမယ်</button>
             <button class="btn" id="testVipBtn" type="button">⭐ VIP ဝင်</button>
             <button class="btn danger" id="testClearBtn" type="button">🗑 အကုန် ရှင်း</button>
           </div>
@@ -662,20 +685,21 @@
           return spots;
         })();
         CROWD_SPOTS.forEach(function (s) { s.takenBy = null; });
-        /* ON the raised stage platform (feet on its top surface, ~59%
-           line): FIVE spots — centre + two left + two right — so up to
-           5 dancers fit across the platform at once (the VIP in the
-           centre plus up to 4 gifters, or 5 gifters with no VIP).
-           Figures are smaller than the old 3-spot layout so all five
-           fit side by side without overlapping. The CENTRE spot is
-           the VIP's alone: gift dancers are only ever assigned one of
-           the four side spots. */
+        /* The stage line the host marked on his screenshot: a white
+           line across the screen at ~52% of the stage height, just
+           ABOVE the crowd floor (whose back row stands at 68.5%).
+           Stage dancers stand with their feet ON that line — FIVE
+           spots across it: centre + two left + two right — so up to
+           5 dancers fit at once (the VIP in the centre plus up to 4
+           gifters/followers, or 5 with no VIP). The CENTRE spot is
+           the VIP's alone: gift and follow dancers are only ever
+           assigned one of the four side spots. */
         var DANCE_SPOTS = [
-          { x: 14, feetY: 59.0, h: 0.150, takenBy: null },
-          { x: 32, feetY: 59.3, h: 0.158, takenBy: null },
-          { x: 50, feetY: 59.6, h: 0.166, takenBy: null },
-          { x: 68, feetY: 59.3, h: 0.158, takenBy: null },
-          { x: 86, feetY: 59.0, h: 0.150, takenBy: null }
+          { x: 14, feetY: 51.4, h: 0.150, takenBy: null },
+          { x: 32, feetY: 51.7, h: 0.158, takenBy: null },
+          { x: 50, feetY: 52.0, h: 0.166, takenBy: null },
+          { x: 68, feetY: 51.7, h: 0.158, takenBy: null },
+          { x: 86, feetY: 51.4, h: 0.150, takenBy: null }
         ];
         var CENTRE_IDX = 2; // DANCE_SPOTS index of the centre spot — VIP only, never given to a gift dancer
 
@@ -717,11 +741,18 @@
           for (var i = 0; i < CROWD_SPOTS.length; i++) if (!CROWD_SPOTS[i].takenBy) return CROWD_SPOTS[i];
           return null;
         }
+        /* Stage spots fill from the CENTRE outward (the host's rule):
+           the first entrant takes the centre, the next ones take the
+           nearest side spots — inner pair first, then the outer pair.
+           While the VIP holds the centre it is skipped like any taken
+           spot, so gift/follow dancers fill the four side spots; when
+           the VIP arrives later, promoteVip takes the centre and the
+           dancer there slides aside (displaceFromCentre). */
+        var SPOT_FILL_ORDER = [CENTRE_IDX, 1, 3, 0, 4];
         function freeDanceSpot() {
-          for (var i = 0; i < DANCE_SPOTS.length; i++) {
-            if (i === CENTRE_IDX) continue; // the centre spot belongs to the VIP alone — gift dancers NEVER take it
-            if (DANCE_SPOTS[i].takenBy) continue;
-            return DANCE_SPOTS[i];
+          for (var j = 0; j < SPOT_FILL_ORDER.length; j++) {
+            var s = DANCE_SPOTS[SPOT_FILL_ORDER[j]];
+            if (!s.takenBy) return s;
           }
           return null;
         }
@@ -841,8 +872,9 @@
           other.extraDur = 0;
           other.el.classList.remove("dancing");
           var side = null;
-          for (var i = 0; i < DANCE_SPOTS.length; i++) {
-            if (DANCE_SPOTS[i] !== centre && !DANCE_SPOTS[i].takenBy) { side = DANCE_SPOTS[i]; break; }
+          for (var i = 0; i < SPOT_FILL_ORDER.length; i++) {
+            var cand = DANCE_SPOTS[SPOT_FILL_ORDER[i]];
+            if (cand !== centre && !cand.takenBy) { side = cand; break; }
           }
           if (side && other.fig) {
             side.takenBy = other.key;
@@ -1258,6 +1290,57 @@
           else queueDance(rec, dur);
         }
 
+        /* Follow = 1 minute on stage: a NEW follower goes up and
+           dances for exactly 60 seconds, through the SAME stage
+           system as gifts — centre-first entry, centre-outward side
+           spots (the centre is the VIP's while they hold it), the
+           same queue when every spot is busy, and the 60 seconds
+           only start when they actually reach their spot (the dance
+           timer is set on arrival, in beginDance). If the follower
+           is already on stage, their remaining time becomes AT
+           LEAST 60 seconds. */
+        var FOLLOW_STAGE_SECS = 60;
+        function requestFollowDance(rec) {
+          if (!rec) return;
+          if (rec.isVip && !rec.vipHeld) {
+            // The VIP lives on the centre spot — a follow just celebrates them there.
+            promoteVip(rec);
+            if (rec.fig) confettiBurst(rec.fig.sx, 30, 10);
+            return;
+          }
+          armTtl(rec);
+          if (threeState === "failed") { fallbackFollowDance(rec); return; }
+          if (rec.state === "dancing" && rec.fig) { // already on stage: remaining time becomes at least 60s
+            rec.fig.danceEnd = Math.max(rec.fig.danceEnd, elapsed + FOLLOW_STAGE_SECS);
+            confettiBurst(rec.fig.sx, 30, 10);
+            return;
+          }
+          if (rec.state === "toDance" && rec.fig) { // already on the way up: make the upcoming set last at least 60s
+            var planned = (rec.fig.dur || 0) + (rec.extraDur || 0);
+            if (planned < FOLLOW_STAGE_SECS) rec.extraDur += FOLLOW_STAGE_SECS - planned;
+            return;
+          }
+          if (rec.state === "toCrowd" || rec.queued) { queueDance(rec, FOLLOW_STAGE_SECS); return; }
+          // state === "crowd"
+          var slot = freeDanceSpot();
+          if (slot && rec.fig) startWalkToDance(rec, slot, FOLLOW_STAGE_SECS);
+          else queueDance(rec, FOLLOW_STAGE_SECS); // figure still loading, or every spot busy: wait in the gift queue
+        }
+
+        /* No-WebGL fallback for a follow: same 60 seconds, with the
+           "at least 60s remaining" rule applied to the tag timer. */
+        function fallbackFollowDance(rec) {
+          if (rec.fbDancing) {
+            var remainMs = Math.max(0, (rec.fbEndsAt || 0) - Date.now());
+            var targetMs = Math.max(remainMs, FOLLOW_STAGE_SECS * 1000);
+            if (rec.fbTimer) clearTimeout(rec.fbTimer);
+            rec.fbEndsAt = Date.now() + targetMs;
+            rec.fbTimer = setTimeout(function () { endFallbackDance(rec); }, targetMs);
+            return;
+          }
+          fallbackDance(rec, FOLLOW_STAGE_SECS);
+        }
+
         function queueDance(rec, dur) {
           for (var i = 0; i < danceQueue.length; i++) {
             if (danceQueue[i].key === rec.key) { danceQueue[i].dur += dur; return; }
@@ -1290,15 +1373,40 @@
           }
         }
 
+        /* Centre-first entry (the host's rule): a dancer going up on
+           stage ALWAYS appears at the centre stage position first —
+           nobody ever pops into existence at a side/corner slot. If
+           their assigned spot IS the centre they simply start dancing
+           there; otherwise, on reaching the centre they slide
+           sideways along the stage line to their spot (phase
+           "slideSlot") and only then does their dance timer start. */
         function startWalkToDance(rec, slot, dur) {
           slot.takenBy = rec.key;
           rec.danceSpot = slot;
           rec.state = "toDance";
           rec.fig.dur = dur;
-          rec.fig.phase = "walkOut";
           rec.fig.t = 0;
-          buildPath(rec.fig, { x: slot.x, y: slot.feetY, h: slot.h });
+          var centre = DANCE_SPOTS[CENTRE_IDX];
+          if (slot === centre) {
+            rec.fig.phase = "walkOut";
+            buildPath(rec.fig, { x: centre.x, y: centre.feetY, h: centre.h });
+          } else {
+            rec.fig.phase = "toCentre";
+            buildPath(rec.fig, { x: centre.x, y: centre.feetY, h: centre.h });
+          }
           refreshParty();
+        }
+
+        /* Reached the centre on the way up: if the centre is this
+           dancer's own spot, start dancing; otherwise slide sideways
+           along the stage line to the assigned side spot. */
+        function finishCentreEntry(fig) {
+          var rec = fig.rec;
+          var centre = DANCE_SPOTS[CENTRE_IDX];
+          if (!rec.danceSpot || rec.danceSpot === centre) { beginDance(fig); return; }
+          fig.phase = "slideSlot";
+          fig.t = 0;
+          buildPath(fig, { x: rec.danceSpot.x, y: rec.danceSpot.feetY, h: rec.danceSpot.h });
         }
 
         /* No-WebGL fallback: the tag itself bounces on the spot, with the
@@ -1680,7 +1788,7 @@
           var P = fig.parts;
           if (!P || !P.sprite) return;
           fig.animT += dt;
-          var mode = fig.phase === "dance" ? "dance" : (fig.phase === "walkOut" || fig.phase === "walkBack") ? "walk" : "crowd";
+          var mode = fig.phase === "dance" ? "dance" : (fig.phase === "walkOut" || fig.phase === "walkBack" || fig.phase === "toCentre" || fig.phase === "slideSlot") ? "walk" : "crowd";
           /* Repetition counting — the heart of the host's rule. Each
              dancer carries their OWN counter (fig.moveBeats), advanced
              here by REAL wall time between rendered frames (clamped
@@ -1788,6 +1896,12 @@
               faceHeading(fig, dt, false);
               break;
             case "walkOut":
+              if (stepAlongPath(fig, dt)) beginDance(fig);
+              break;
+            case "toCentre": // centre-first entry, leg 1: floor -> centre stage position
+              if (stepAlongPath(fig, dt)) finishCentreEntry(fig);
+              break;
+            case "slideSlot": // centre-first entry, leg 2: slide sideways along the stage line to the assigned spot
               if (stepAlongPath(fig, dt)) beginDance(fig);
               break;
             case "dance":
@@ -2032,9 +2146,12 @@
               }
               break;
             }
-            case "follow":
-              toast(name + " က Follow လုပ်ပါတယ်", true);
+            case "follow": { // a new follower earns 60 seconds on stage
+              var fr = spawnMember(msg.user || name, name, avatar);
+              toast(name + " က Follow လုပ်ပါတယ် — စင်ပေါ် ၁ မိနစ် တက်ကပါမယ်", true);
+              if (fr) requestFollowDance(fr);
               break;
+            }
             case "share":
               toast(name + " က Share လုပ်ပါတယ်", true);
               break;
@@ -2718,6 +2835,29 @@
             handleEvent({ type: "gift", user: key, nickname: r.name, giftName: "Rose", diamondCount: 1, totalCount: 1, repeatEnd: true });
             return true;
           },
+          followNew: function () { // simulate a brand-new follower: joins and earns 60s on stage
+            var nm5 = SAMPLE[sampleIdx++ % SAMPLE.length];
+            var key = "test" + (++testSeq) + "_" + nm5;
+            handleEvent({ type: "follow", user: key, nickname: nm5 });
+            return key;
+          },
+          stageInfo: function () { // who is on stage / heading there, with live positions and remaining seconds
+            return {
+              spots: DANCE_SPOTS.map(function (s) { return s.takenBy; }),
+              queue: danceQueue.map(function (q) { return { key: q.key, dur: q.dur }; }),
+              members: memberOrder.map(function (k) {
+                var m = members[k];
+                return {
+                  key: k, state: m.state,
+                  phase: m.fig ? m.fig.phase : null,
+                  sx: m.fig ? Math.round(m.fig.sx * 10) / 10 : null,
+                  sy: m.fig ? Math.round(m.fig.sy * 10) / 10 : null,
+                  spotIdx: m.danceSpot ? DANCE_SPOTS.indexOf(m.danceSpot) : -1,
+                  remain: (m.fig && m.state === "dancing") ? Math.round((m.fig.danceEnd - elapsed) * 10) / 10 : null
+                };
+              })
+            };
+          },
           setVip: function (name) {
             if (vipInput) vipInput.value = name;
             applyVipSetting(name);
@@ -2777,6 +2917,11 @@
             if (tm2 && tm2.state === "crowd" && !tm2.isVip) { window.__giftDance.giftTo(tm2.key); return; }
           }
           toast("အရင် လူ ထည့်ပေးပါ", true);
+        });
+        var testFollowBtn = document.getElementById("testFollowBtn");
+        if (testFollowBtn) testFollowBtn.addEventListener("click", function () {
+          var nm4 = SAMPLE[sampleIdx++ % SAMPLE.length];
+          handleEvent({ type: "follow", user: "test" + (++testSeq) + "_" + nm4, nickname: nm4 });
         });
         var testVipBtn = document.getElementById("testVipBtn");
         if (testVipBtn) testVipBtn.addEventListener("click", function () { window.__giftDance.vipJoin(); });
