@@ -644,6 +644,7 @@
             <button class="song-item" type="button" data-song="cloud"><span>Cloud Dancer</span><span class="bpm">107 BPM</span></button>
             <button class="song-item" type="button" data-song="brain"><span>Brain Dance</span><span class="bpm">124 BPM</span></button>
             <button class="song-item" type="button" data-song="laser"><span>Laserpack</span><span class="bpm">128 BPM</span></button>
+            <button class="song-item" type="button" data-song="disco"><span>Disco Medusae</span><span class="bpm">115 BPM</span></button>
           </div>
           <label for="songFile">ကိုယ်ပိုင် သီချင်း သုံးရန်</label>
           <p class="hint">ဖုန်းထဲက သီချင်းဖိုင် (MP3 စသည်) ရွေးလိုက်ရင် အဲ့ဒီ သီချင်းကို နောက်ခံသီချင်း အဖြစ် ဖွင့်ပေးပါမယ်။ ရွေးထားတဲ့ သီချင်းကို ဒီ browser မှာ သိမ်းထားပေးလို့ နောက်တစ်ခါ ပြန်ဖွင့်ရင်လည်း အဲ့ဒီ သီချင်းပဲ ပြန်ဖွင့်ပါမယ်။</p>
@@ -667,7 +668,7 @@
             <button class="btn danger" id="testClearBtn" type="button">🗑 အကုန် ရှင်း</button>
           </div>
         </div>
-        <p class="credit">🎵 "Monkeys Spinning Monkeys" — Kevin MacLeod (incompetech.com), CC BY 4.0<br />🎵 "Cloud Dancer" — Kevin MacLeod (incompetech.com), CC BY 4.0<br />🎵 "Brain Dance" — Kevin MacLeod (incompetech.com), CC BY 4.0<br />🎵 "Laserpack" — Kevin MacLeod (incompetech.com), CC BY 4.0</p>
+        <p class="credit">🎵 "Monkeys Spinning Monkeys" — Kevin MacLeod (incompetech.com), CC BY 4.0<br />🎵 "Cloud Dancer" — Kevin MacLeod (incompetech.com), CC BY 4.0<br />🎵 "Brain Dance" — Kevin MacLeod (incompetech.com), CC BY 4.0<br />🎵 "Laserpack" — Kevin MacLeod (incompetech.com), CC BY 4.0<br />🎵 "Disco Medusae" — Kevin MacLeod (incompetech.com), CC BY 4.0</p>
       </div>
 
       <div id="toasts"></div>
@@ -2276,7 +2277,8 @@
           { id: "monkeys", title: "Monkeys Spinning Monkeys", file: "party-bgm.mp3", bpm: 144 },
           { id: "cloud", title: "Cloud Dancer", file: "dj-cloud-dancer.mp3", bpm: 107 },
           { id: "brain", title: "Brain Dance", file: "dj-brain-dance.mp3", bpm: 124 },
-          { id: "laser", title: "Laserpack", file: "dj-laserpack.mp3", bpm: 128 }
+          { id: "laser", title: "Laserpack", file: "dj-laserpack.mp3", bpm: 128 },
+          { id: "disco", title: "Disco Medusae", file: "dj-disco-medusae.mp3", bpm: 115 }
         ];
         var songId = "monkeys";
         function builtinById(id) {
@@ -2788,6 +2790,7 @@
           if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
           openSocket();
           startMusic();
+          requestWakeLock();
           panel.classList.remove("open");
         }
         function disconnect() {
@@ -2820,6 +2823,7 @@
           fsBtn.title = on ? "မျက်နှာပြည့်မှ ထွက်ရန်" : "မျက်နှာပြည့်";
         }
         fsBtn.addEventListener("click", function () {
+          requestWakeLock();
           try {
             if (document.fullscreenElement) {
               var xp = document.exitFullscreen();
@@ -2834,6 +2838,49 @@
           } catch (e) {}
         });
         document.addEventListener("fullscreenchange", syncFsBtn);
+
+        /* ---------------- Screen Wake Lock (keep screen awake) ----------------
+           The host's phone screen-timeout maxes at 10 minutes, which
+           would kill a long Live. While this page is open and visible,
+           hold a Screen Wake Lock so the screen stays on. Requested
+           on page open, re-requested when the tab becomes visible
+           again (the system releases the lock on hide), and again
+           after the Connect and fullscreen taps (user gestures help
+           where a browser requires one). Fails silently where the
+           API is unsupported (insecure context, webview, desktop
+           without support) — no UI, no error shown. State is kept
+           on window.__wakeLockState for verification only:
+           "held" | "released" | "failed" | "unsupported". */
+        var wakeLock = null;
+        window.__wakeLockState = ("wakeLock" in navigator) ? "not-requested" : "unsupported";
+        function requestWakeLock() {
+          if (!("wakeLock" in navigator)) { window.__wakeLockState = "unsupported"; return; }
+          if (document.visibilityState && document.visibilityState !== "visible") return;
+          if (wakeLock && !wakeLock.released) { window.__wakeLockState = "held"; return; }
+          try {
+            var p = navigator.wakeLock.request("screen");
+            if (p && p.then) {
+              p.then(function (lock) {
+                wakeLock = lock;
+                window.__wakeLockState = "held";
+                try {
+                  lock.addEventListener("release", function () {
+                    if (wakeLock === lock) wakeLock = null;
+                    window.__wakeLockState = "released";
+                    // If the page is still visible, try to re-acquire.
+                    if (!document.visibilityState || document.visibilityState === "visible") requestWakeLock();
+                  });
+                } catch (e) {}
+              }).catch(function () { window.__wakeLockState = "failed"; });
+            }
+          } catch (e) { window.__wakeLockState = "failed"; }
+        }
+        window.__requestWakeLock = requestWakeLock;
+        document.addEventListener("visibilitychange", function () {
+          if (!document.visibilityState || document.visibilityState === "visible") requestWakeLock();
+        });
+        document.addEventListener("pointerdown", function () { requestWakeLock(); }, { passive: true });
+        requestWakeLock();
 
         /* ---------------- PWA service worker ----------------
            Registered so Chrome offers a real "Install app" (the
@@ -2973,7 +3020,10 @@
             };
           },
           selectSong: function (id) { selectBuiltin(id); },
-          resetSong: function () { clearCustomSong(); }
+          resetSong: function () { clearCustomSong(); },
+          wakeLockState: function () { return window.__wakeLockState || "unknown"; },
+          requestWakeLock: function () { if (window.__requestWakeLock) window.__requestWakeLock(); return window.__wakeLockState || "unknown"; },
+          songDuration: function () { return bgm ? bgm.duration : null; }
         };
 
         /* ---------------- TEMPORARY test buttons ----------------
