@@ -140,11 +140,11 @@
         opacity: .2; /* the beat loop in the script drives this every frame */
         will-change: transform, opacity;
       }
-      .beam.b1 { left: -0.5%; top: 15.5%; background: linear-gradient(180deg, rgba(255,64,150,.95),  rgba(255,64,150,.28) 55%, rgba(255,64,150,0) 88%); }
-      .beam.b2 { left: 16.5%; top: 18%;   background: linear-gradient(180deg, rgba(40,200,255,.92), rgba(40,200,255,.26) 55%, rgba(40,200,255,0) 88%); }
-      .beam.b3 { left: 49.5%; top: 18%;   background: linear-gradient(180deg, rgba(255,150,40,.95),  rgba(255,150,40,.28) 55%, rgba(255,150,40,0) 88%); }
-      .beam.b4 { left: 71.5%; top: 15.5%; background: linear-gradient(180deg, rgba(90,255,140,.88),  rgba(90,255,140,.24) 55%, rgba(90,255,140,0) 88%); }
-      @keyframes beamPulse { from { opacity: .5; } to { opacity: .98; } }
+      .beam.b1 { left: -0.5%; top: 15.5%; background: linear-gradient(90deg, rgba(255,64,150,0) 18%, rgba(255,110,185,.55) 50%, rgba(255,64,150,0) 82%), linear-gradient(180deg, rgba(255,64,150,1),  rgba(255,64,150,.45) 55%, rgba(255,64,150,0) 90%); }
+      .beam.b2 { left: 16.5%; top: 18%;   background: linear-gradient(90deg, rgba(40,200,255,0) 18%, rgba(90,220,255,.55) 50%, rgba(40,200,255,0) 82%), linear-gradient(180deg, rgba(40,200,255,1), rgba(40,200,255,.42) 55%, rgba(40,200,255,0) 90%); }
+      .beam.b3 { left: 49.5%; top: 18%;   background: linear-gradient(90deg, rgba(255,150,40,0) 18%, rgba(255,180,90,.55) 50%, rgba(255,150,40,0) 82%), linear-gradient(180deg, rgba(255,150,40,1),  rgba(255,150,40,.45) 55%, rgba(255,150,40,0) 90%); }
+      .beam.b4 { left: 71.5%; top: 15.5%; background: linear-gradient(90deg, rgba(90,255,140,0) 18%, rgba(120,255,160,.55) 50%, rgba(90,255,140,0) 82%), linear-gradient(180deg, rgba(90,255,140,1),  rgba(90,255,140,.40) 55%, rgba(90,255,140,0) 90%); }
+      @keyframes beamPulse { from { opacity: .06; } to { opacity: 1; } }
       /* ---------- Haze: live drifting smoke for the beams ----------
          The photo's frozen smoke was removed from the image file, so
          this layer is the only haze: three large, very soft
@@ -300,12 +300,12 @@
         opacity: 0; will-change: transform, opacity;
         filter: blur(5px);
       }
-      .ball-ray.r1 { background: linear-gradient(180deg, rgba(255,110,185,.55), rgba(255,110,185,0) 78%); }
-      .ball-ray.r2 { background: linear-gradient(180deg, rgba(90,200,255,.50), rgba(90,200,255,0) 78%); }
-      .ball-ray.r3 { background: linear-gradient(180deg, rgba(255,225,120,.54), rgba(255,225,120,0) 78%); }
-      .ball-ray.r4 { background: linear-gradient(180deg, rgba(150,255,170,.46), rgba(150,255,170,0) 78%); }
-      .ball-ray.r5 { background: linear-gradient(180deg, rgba(195,140,255,.50), rgba(195,140,255,0) 78%); }
-      .ball-ray.r6 { background: linear-gradient(180deg, rgba(255,255,255,.44), rgba(255,255,255,0) 78%); }
+      .ball-ray.r1 { background: linear-gradient(180deg, rgba(255,110,185,.95), rgba(255,110,185,.38) 45%, rgba(255,110,185,0) 82%); }
+      .ball-ray.r2 { background: linear-gradient(180deg, rgba(90,200,255,.92), rgba(90,200,255,.36) 45%, rgba(90,200,255,0) 82%); }
+      .ball-ray.r3 { background: linear-gradient(180deg, rgba(255,225,120,.95), rgba(255,225,120,.38) 45%, rgba(255,225,120,0) 82%); }
+      .ball-ray.r4 { background: linear-gradient(180deg, rgba(150,255,170,.90), rgba(150,255,170,.34) 45%, rgba(150,255,170,0) 82%); }
+      .ball-ray.r5 { background: linear-gradient(180deg, rgba(195,140,255,.92), rgba(195,140,255,.36) 45%, rgba(195,140,255,0) 82%); }
+      .ball-ray.r6 { background: linear-gradient(180deg, rgba(255,255,255,.90), rgba(255,255,255,.32) 45%, rgba(255,255,255,0) 82%); }
       .ball-spark i {
         position: absolute; border-radius: 50%;
         background: radial-gradient(circle at center, rgba(255,255,255,.95) 0%, rgba(255,255,255,0) 70%);
@@ -686,6 +686,16 @@
         var nextSongBtn = document.getElementById("nextSongBtn");
         var loopSwitch = document.getElementById("loopSwitch");
         var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        /* Deep beat envelope for the whole light rig (host's rule:
+           မှိန်ရင် တော်တော်လေး မှိန်ကျ၊ လင်းရင် အရမ်းလင်း): the old
+           (1-phase)^2.2 pulse run through a smoothstep contrast
+           curve, so the trough stays near-dark for most of the beat
+           and the peak flares hard right on the beat. phaseFrac is
+           the position inside one beat (0 = on the beat). */
+        function beatEnv(phaseFrac) {
+          var p = Math.pow(1 - phaseFrac, 2.2);
+          return p * p * (3 - 2 * p);
+        }
         var FORCE_NO3D = /[?&]no3d=1/.test(location.search); // test hook for the no-WebGL fallback
 
         function toMy(n) {
@@ -1228,14 +1238,16 @@
           reflAngle += (reduceMotion ? 0.045 : (party ? 0.30 : 0.16)) * dt; // whole-pattern sweep, rad/s
           var cosA = Math.cos(reflAngle), sinA = Math.sin(reflAngle);
           var cx = 50.5, cy = 74; // pattern centre: on the floor, below the ball
-          var beatPulse = Math.pow(1 - ((elapsed / BEAT) % 1), 2);
+          var beatPulse = beatEnv((elapsed / BEAT) % 1); // same deep envelope as the beams — rays/spots breathe with them
+          if (reduceMotion) beatPulse = 0.35 + 0.25 * beatPulse;
           var t = elapsed;
           for (var ri = 0; ri < ballRays.length; ri++) { // rays sweep in phase with the floor spots
             var ray = ballRays[ri];
             var sweep = Math.sin(reflAngle * 2 + ray.ph) * 34;
-            var rayLen = 0.8 + 0.34 * beatPulse; // rays LENGTHEN on the beat and shrink back between beats
+            var rayLen = 0.62 + 0.58 * beatPulse; // rays LENGTHEN hard on the beat and shrink right back between beats
             ray.el.style.transform = "translateX(-50%) rotate(" + (ray.base + sweep).toFixed(2) + "deg) scaleY(" + rayLen.toFixed(3) + ")";
-            ray.el.style.opacity = ((party ? 1 : 0.85) * (0.38 + 0.62 * beatPulse)).toFixed(3); // strong swell on the beat, clear dip between beats
+            ray.el.style.opacity = ((party ? 1 : 0.9) * (0.03 + 0.97 * beatPulse)).toFixed(3); // near-dark trough, full flare on the beat
+            ray.el.style.filter = "blur(5px) brightness(" + (0.5 + 0.9 * beatPulse).toFixed(3) + ") saturate(" + (0.8 + 1.0 * beatPulse).toFixed(3) + ")";
           }
           for (var i = 0; i < reflSpots.length; i++) {
             var sp = reflSpots[i];
@@ -1253,10 +1265,11 @@
             var sc = 0.55 + depth * 0.9;                  // nearer patches are larger…
             var flat = 0.40 + depth * 0.14;               // …and less squashed
             var tw = 0.30 + 0.70 * (0.5 + 0.5 * Math.sin(t * sp.twSpd + sp.twPh));
-            var op = tw * (party ? 0.95 : 0.72) * (0.5 + 0.65 * beatPulse) * (0.55 + 0.45 * depth); // spots swell hard on the beat, dip between beats
+            var op = tw * (party ? 1 : 0.85) * (0.04 + 1.45 * beatPulse) * (0.55 + 0.45 * depth); // spots flare hard on the beat, near-dark between beats
             sp.el.style.left = x.toFixed(2) + "%";
             sp.el.style.top = ((y - 46) / 54 * 100).toFixed(2) + "%";
-            sp.el.style.transform = "translate(-50%, -50%) scale(" + sc.toFixed(3) + ", " + (sc * flat).toFixed(3) + ")";
+            var scB = sc * (0.82 + 0.38 * beatPulse); // spots also swell in size on the beat
+            sp.el.style.transform = "translate(-50%, -50%) scale(" + scB.toFixed(3) + ", " + (scB * flat).toFixed(3) + ")";
             sp.el.style.opacity = Math.min(1, op).toFixed(3);
           }
         })(0);
@@ -1935,8 +1948,8 @@
           animateAnimal(fig, dt);
           if (fig.glow) { // spotlight pool pulses ON the beat under an on-stage dancer, fades elsewhere
             var gOn = fig.phase === "dance";
-            var gPulse = Math.pow(1 - ((elapsed / BEAT) % 1), 2);
-            var gTarget = gOn ? 0.22 + 0.22 * gPulse : 0;
+            var gPulse = beatEnv((elapsed / BEAT) % 1);
+            var gTarget = gOn ? 0.03 + 0.42 * gPulse : 0; // deep trough, hard flare — same envelope as the beams
             fig.glow.material.opacity += (gTarget - fig.glow.material.opacity) * Math.min(1, dt * 8);
             if (gOn) fig.glow.material.color.setHSL((elapsed * 0.07 + fig.sx / 140) % 1, 0.9, 0.6);
           }
@@ -2083,14 +2096,15 @@
             elapsed = wallElapsed(); // …but the master clock is WALL time, so stage timers and beat-based durations never stretch when frames drop or the tab throttles
             if (T.disco) { // sweep the disco lights around the hall, pulsing ON the beat
               var party = stage.classList.contains("party-on");
-              var beatPulse = Math.pow(1 - ((elapsed / BEAT) % 1), 2);
+              var beatPulse = beatEnv((elapsed / BEAT) % 1);
+              if (reduceMotion) beatPulse = 0.35 + 0.25 * beatPulse;
               var spd = reduceMotion ? 0.18 : (party ? 1.15 : 0.55);
               for (var li = 0; li < T.disco.length; li++) {
                 var pl2 = T.disco[li];
                 var la = elapsed * spd + li * 2.094;
                 pl2.position.set(Math.sin(la) * 4.6, 3.1 + Math.sin(elapsed * (reduceMotion ? 0.2 : 0.9) + li * 1.7) * 0.9, -0.8 + Math.cos(la) * 2.6);
                 pl2.color.setHSL((elapsed * 0.025 + li / 3) % 1, 0.85, 0.6);
-                pl2.intensity = (party ? 0.8 : 0.42) + beatPulse * (party ? 0.85 : 0.3);
+                pl2.intensity = (party ? 0.18 : 0.1) + beatPulse * (party ? 1.7 : 0.85); // near-dark trough, hard coloured flare on the beat
               }
             }
             for (var i = activeFigs.length - 1; i >= 0; i--) {
@@ -2123,8 +2137,10 @@
         (function lightLoop() {
           requestAnimationFrame(lightLoop);
           var bf = elapsed / BEAT, bfr = bf - Math.floor(bf);
-          var lp = Math.pow(1 - bfr, 2.2);
-          if (reduceMotion) lp *= 0.3;
+          var lpHaze = Math.pow(1 - bfr, 2.2); // haze keeps its old gentle swell, unchanged
+          if (reduceMotion) lpHaze *= 0.3;
+          var lp = beatEnv(bfr); // deep envelope for beams/rays/spots/glint/glow
+          if (reduceMotion) lp = 0.35 + 0.25 * lp;
           var party = stage.classList.contains("party-on");
           var amp = party ? 1 : 0.45;
           if (beamsEl) beamsEl.style.opacity = "1";
@@ -2138,18 +2154,23 @@
             // full-bright peak): these overlays are now the ONLY
             // beams in the scene, so their motion must be unmissable.
             var bph = (bf + BEAM_PHASES[bi % BEAM_PHASES.length]) % 1;
-            var bp2 = Math.pow(1 - bph, 2.2);
-            if (reduceMotion) bp2 *= 0.35;
+            var bp2 = beatEnv(bph);
+            if (reduceMotion) bp2 = 0.35 + 0.25 * bp2;
             var bEl = beamEls[bi];
-            bEl.style.opacity = (0.05 + (party ? 0.95 : 0.88) * bp2).toFixed(3);
-            bEl.style.transform = "rotate(" + (Math.sin(elapsed * 0.5 + bi * 1.7) * (party ? 7 : 5.5)).toFixed(2) + "deg) scaleX(" + (0.8 + 0.38 * bp2).toFixed(3) + ") scaleY(" + (0.97 + 0.07 * bp2).toFixed(3) + ")";
+            // Deep dynamic range: near-dark trough (opacity ~0.01,
+            // dimmed/desaturated) to a hard per-colour flare at the
+            // peak (full opacity + brightness/saturate boost over
+            // the bright core in the gradient).
+            bEl.style.opacity = (0.012 + (party ? 0.988 : 0.95) * bp2).toFixed(3);
+            bEl.style.filter = "blur(5px) brightness(" + (0.45 + 0.95 * bp2).toFixed(3) + ") saturate(" + (0.75 + 1.15 * bp2).toFixed(3) + ")"; // peak brightness capped ~1.4 so the colour flares saturated instead of clipping to white
+            bEl.style.transform = "rotate(" + (Math.sin(elapsed * 0.5 + bi * 1.7) * (party ? 7 : 5.5)).toFixed(2) + "deg) scaleX(" + (0.72 + 0.5 * bp2).toFixed(3) + ") scaleY(" + (0.94 + 0.1 * bp2).toFixed(3) + ")";
           }
-          if (hazeEl) hazeEl.style.opacity = Math.min(1, 0.58 + (party ? 0.14 : 0) + 0.34 * lp * amp).toFixed(3); // the live haze swells on the beat as it drifts
-          if (glintEl) glintEl.style.opacity = (0.18 + 0.62 * lp * amp).toFixed(3); // ball facets glint on the beat
-          if (rotorEl) rotorEl.style.filter = "brightness(" + (1 + 0.22 * lp * amp).toFixed(3) + ")";
-          if (poolsEl) poolsEl.style.opacity = (0.78 + 0.22 * lp * amp).toFixed(3);
-          if (discoFxEl) discoFxEl.style.opacity = Math.min(1, 0.68 + 0.32 * lp * amp).toFixed(3);
-          if (floorGlowEl) floorGlowEl.style.opacity = Math.min(1, (party ? 0.76 : 0.46) + 0.24 * lp * amp).toFixed(3);
+          if (hazeEl) hazeEl.style.opacity = Math.min(1, 0.58 + (party ? 0.14 : 0) + 0.34 * lpHaze * amp).toFixed(3); // the live haze swells on the beat as it drifts (unchanged)
+          if (glintEl) glintEl.style.opacity = (0.04 + 0.96 * lp * (party ? 1 : 0.55)).toFixed(3); // ball facets flash hard on the beat, near-dark between
+          if (rotorEl) rotorEl.style.filter = "brightness(" + (0.78 + 0.62 * lp * (party ? 1 : 0.55)).toFixed(3) + ")";
+          if (poolsEl) poolsEl.style.opacity = (0.18 + 0.82 * lp * (party ? 1 : 0.7)).toFixed(3);
+          if (discoFxEl) discoFxEl.style.opacity = Math.min(1, 0.35 + 0.65 * lp * (party ? 1 : 0.75)).toFixed(3);
+          if (floorGlowEl) floorGlowEl.style.opacity = Math.min(1, (party ? 0.12 : 0.08) + (party ? 0.88 : 0.62) * lp).toFixed(3);
           var bar = Math.floor(bf / 4);
           if (bar !== lastBar) { // colour changes land on bar boundaries
             lastBar = bar;
@@ -2828,7 +2849,20 @@
           chat: function (text) { handleEvent({ type: "chat", user: "test_chat", nickname: "test", comment: String(text == null ? "" : text) }); },
           wakeLockState: function () { return window.__wakeLockState || "unknown"; },
           requestWakeLock: function () { if (window.__requestWakeLock) window.__requestWakeLock(); return window.__wakeLockState || "unknown"; },
-          songDuration: function () { return bgm ? bgm.duration : null; }
+          songDuration: function () { return bgm ? bgm.duration : null; },
+          lights: function () { // live light-rig levels for verification: beat phase + each beam/ray opacity & filter, floor-spot opacity range
+            var bf2 = elapsed / BEAT;
+            var spotOps = reflSpots.map(function (sp) { return parseFloat(sp.el.style.opacity) || 0; });
+            return {
+              beatFrac: Math.round((bf2 - Math.floor(bf2)) * 1000) / 1000,
+              bpm: Math.round(60 / BEAT),
+              party: stage.classList.contains("party-on"),
+              beams: Array.prototype.map.call(beamEls, function (el) { return { opacity: parseFloat(el.style.opacity) || 0, filter: el.style.filter }; }),
+              rays: ballRays.map(function (r) { return parseFloat(r.el.style.opacity) || 0; }),
+              spotsMax: Math.max.apply(null, spotOps.concat([0])),
+              spotsMean: Math.round(spotOps.reduce(function (a, b) { return a + b; }, 0) / Math.max(1, spotOps.length) * 1000) / 1000
+            };
+          }
         };
 
         /* ---------------- TEMPORARY test buttons ----------------
