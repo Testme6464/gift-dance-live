@@ -611,7 +611,7 @@
         <div class="note3d" id="note3d">3D အရုပ် မရလို့ နာမည်တံဆိပ်များဖြင့်သာ ပြနေပါတယ်။</div>
         <div class="vip-settings">
           <label for="vipInput">VIP အကောင့် (TikTok @username)</label>
-          <input id="vipInput" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@vip_username" />
+          <input id="vipInput" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@juzcallmemay" />
           <p class="hint">ဒီ အကောင့် Live ထဲ ဝင်လာတာနဲ့ stage အလယ်မှာ တန်းတက် ကပြီး၊ Live ထဲက ထွက်သွားမှသာ ပြန်ဆင်းပါမယ်။ Stage တက်သူတိုင်းက အလယ်ကနေ စတက်ရပါတယ် — VIP မရှိသေးရင် ပထမဆုံး တက်သူက အလယ်မှာ ကပြီး၊ နောက်တက်သူတွေက ဘေးနေရာတွေ (ဘယ် ၂ ခု၊ ညာ ၂ ခု) ကို အလယ်ကနေ ဆလိုက်ရွှေ့ပြီး ကပါတယ်။ VIP ဝင်လာရင်တော့ အလယ်ကို VIP က ယူပြီး အလယ်မှာ ကနေသူက လွတ်နေတဲ့ ဘေးနေရာကို ရွှေ့ကပါတယ် (ဘေးနေရာ မလွတ်ရင် ကျန်တဲ့ အချိန်နဲ့ ပြန်တန်းစီပါတယ်) — stage ပေါ်မှာ စုစုပေါင်း ၅ ယောက်အထိ ကနိုင်ပါတယ်။ Follow လုပ်တဲ့ လူသစ်လည်း stage ပေါ် ၁ မိနစ် တက်ကနိုင်ပါတယ်။ Gift ရဲ့ stage အချိန်က စိန် ၁ လုံး = စက္ကန့် ၃၀ နှုန်းပါ (ထပ်ပေးရင် အချိန် ထပ်ပေါင်းပါတယ်)။ ချိတ်ဆက်မှု ခဏ ပြတ်ပြီး ပြန်ချိတ်မိရင် VIP မဆင်းပါဘူး — မဆင်းသေးရင် အောက်က ခလုတ်နဲ့ လက်ဖြင့် ဆင်းခိုင်းနိုင်ပါတယ်။</p>
           <div class="row">
             <button class="btn" id="vipDownBtn" type="button">VIP ပြန်ဆင်း</button>
@@ -2752,8 +2752,39 @@
         /* Internal verification hooks (no UI — the panel is
            production-only): let the build audit drive joins, gifts,
            the VIP flow and the music rotation, and read state back. */
-        var SAMPLE = ["မောင်ကျော်", "မသီတာ", "ကိုအောင်", "မနွယ်", "ဦးလှ", "ဒေါ်မေ", "စန်းစန်း", "ထွန်းထွန်း", "မဖြူ", "ကိုစိုး"];
-        var sampleIdx = 0, testSeq = 0;
+        /* Test viewers show natural Burmese display names on the
+           pill above each figure — the way real TikTok nicknames
+           look — never handle-style names. The internal user key
+           is separate and never displayed. Names are drawn in
+           order, skipping any already on screen; once the whole
+           pool is on screen (a full 50-crowd) names simply repeat,
+           as real nicknames do, while each internal key stays
+           unique. Neither the VIP nor the host is in the pool. */
+        var SAMPLE = ["အောင်လေး", "သီရိမေ", "ကျော်စိုး", "နန်းခမ်း", "စုမြတ်နိုး", "မင်းခန့်", "ထက်ဦး", "မေသဇင်", "ဇင်ကိုလတ်", "အောင်မြတ်သူ", "နွယ်နွယ်", "ဖြိုးသန့်", "စန္ဒာ", "ရွှေရည်", "ကိုကိုလင်း", "မြတ်နိုးခိုင်", "သန့်ဇင်ဦး", "ခင်မေ", "ဇော်ထက်အောင်", "မေသူ"];
+        var sampleIdx = 0;
+        var sampleSeq = 0;
+        function nextSampleViewer() {
+          var nickname = null;
+          for (var i = 0; i < SAMPLE.length; i++) {
+            var cand = SAMPLE[(sampleIdx + i) % SAMPLE.length];
+            var inUse = false;
+            for (var j = 0; j < memberOrder.length; j++) {
+              var m = members[memberOrder[j]];
+              if (m && m.name === cand) { inUse = true; break; }
+            }
+            if (inUse) continue;
+            nickname = cand;
+            sampleIdx = (sampleIdx + i + 1) % SAMPLE.length;
+            break;
+          }
+          if (!nickname) {
+            nickname = SAMPLE[sampleIdx % SAMPLE.length];
+            sampleIdx = (sampleIdx + 1) % SAMPLE.length;
+          }
+          var user;
+          do { user = "sampleviewer" + (++sampleSeq); } while (members[user] || normUser(user) === vipName);
+          return { user: user, nickname: nickname };
+        }
         window.__giftDance = {
           count: function () { return memberOrder.length; },
           figs: function () { return activeFigs.length; },
@@ -2771,8 +2802,8 @@
           join: function (n) {
             var g = 0;
             while (memberOrder.length < MAX_CROWD && g++ < (n || MAX_CROWD)) {
-              var nm2 = SAMPLE[sampleIdx++ % SAMPLE.length];
-              handleEvent({ type: "join", user: "test" + (++testSeq) + "_" + nm2, nickname: nm2 });
+              var viewer2 = nextSampleViewer();
+              handleEvent({ type: "join", user: viewer2.user, nickname: viewer2.nickname });
             }
             return memberOrder.length;
           },
@@ -2783,10 +2814,9 @@
             return true;
           },
           followNew: function () { // simulate a brand-new follower: joins and earns 60s on stage
-            var nm5 = SAMPLE[sampleIdx++ % SAMPLE.length];
-            var key = "test" + (++testSeq) + "_" + nm5;
-            handleEvent({ type: "follow", user: key, nickname: nm5 });
-            return key;
+            var viewer5 = nextSampleViewer();
+            handleEvent({ type: "follow", user: viewer5.user, nickname: viewer5.nickname });
+            return viewer5.user;
           },
           stageInfo: function () { // who is on stage / heading there, with live positions and remaining seconds
             return {
@@ -2846,7 +2876,7 @@
             };
           },
           nextSong: function () { return advanceSong(); },
-          chat: function (text) { handleEvent({ type: "chat", user: "test_chat", nickname: "test", comment: String(text == null ? "" : text) }); },
+          chat: function (text) { handleEvent({ type: "chat", user: "samplechatviewer", nickname: "အောင်လေး", comment: String(text == null ? "" : text) }); },
           wakeLockState: function () { return window.__wakeLockState || "unknown"; },
           requestWakeLock: function () { if (window.__requestWakeLock) window.__requestWakeLock(); return window.__wakeLockState || "unknown"; },
           songDuration: function () { return bgm ? bgm.duration : null; },
@@ -2882,8 +2912,8 @@
         });
         var testFollowBtn = document.getElementById("testFollowBtn");
         if (testFollowBtn) testFollowBtn.addEventListener("click", function () {
-          var nm4 = SAMPLE[sampleIdx++ % SAMPLE.length];
-          handleEvent({ type: "follow", user: "test" + (++testSeq) + "_" + nm4, nickname: nm4 });
+          var viewer4 = nextSampleViewer();
+          handleEvent({ type: "follow", user: viewer4.user, nickname: viewer4.nickname });
         });
         var testVipBtn = document.getElementById("testVipBtn");
         if (testVipBtn) testVipBtn.addEventListener("click", function () { window.__giftDance.vipJoin(); });
