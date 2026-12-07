@@ -2213,31 +2213,63 @@
 
         /* ---------------- Events ---------------- */
         var lastLikeToast = 0;
-        function handleEvent(msg) {
-          if (!msg || !msg.type) return;
-          var name = msg.nickname || msg.user || "";
-          var avatar = msg.avatar || msg.avatarUrl || msg.profilePictureUrl;
-          switch (msg.type) {
+        /* Event shapes vary by connector version: the page protocol
+           ({type:"join", user, nickname}) and raw TikTok names
+           ({type:"WebcastMemberMessage", data:{user:{uniqueId,
+           nickname}}}) both occur in the wild, so every event is
+           normalized first — a viewer who is really in the room must
+           always get a figure, whatever envelope they arrived in. */
+        var EVENT_TYPE_ALIASES = {
+          WebcastMemberMessage: "join", member: "join", memberJoin: "join",
+          WebcastChatMessage: "chat",
+          WebcastGiftMessage: "gift",
+          WebcastLikeMessage: "like",
+          WebcastRoomUserSeqMessage: "viewers", roomUserSeq: "viewers",
+          viewerCount: "viewers"
+        };
+        function handleEvent(rawMsg) {
+          if (!rawMsg || typeof rawMsg !== "object" || !rawMsg.type) return;
+          var msg = rawMsg;
+          if (msg.data && typeof msg.data === "object" && !msg.user && !msg.nickname) {
+            msg = {};
+            for (var dk in rawMsg.data) msg[dk] = rawMsg.data[dk];
+            msg.type = rawMsg.type;
+          }
+          var type = EVENT_TYPE_ALIASES[msg.type] || msg.type;
+          if (type === "social" || type === "WebcastSocialMessage") {
+            type = msg.action === 1 ? "follow" : (msg.action === 3 ? "share" : "");
+            if (!type) return;
+          }
+          var uObj = (msg.user && typeof msg.user === "object") ? msg.user
+            : ((msg.fromUser && typeof msg.fromUser === "object") ? msg.fromUser : null);
+          var userId = uObj ? String(uObj.uniqueId || uObj.displayId || uObj.userId || uObj.id || "")
+            : String(typeof msg.user === "string" ? msg.user
+              : (msg.uniqueId || msg.displayId || msg.userId || msg.username || ""));
+          var name = String(msg.nickname || msg.nickName || (uObj && (uObj.nickname || uObj.nickName)) || msg.name || userId || "");
+          var avatar = msg.avatar || msg.avatarUrl || msg.profilePictureUrl
+            || (uObj && (uObj.avatar || uObj.avatarUrl || uObj.profilePictureUrl));
+          if (msg.diamondCount == null && msg.diamonds != null) msg.diamondCount = msg.diamonds;
+          switch (type) {
             case "join": {
-              var jr = spawnMember(msg.user || name, name, avatar);
+              var jr = spawnMember(userId || name, name, avatar);
               if (jr && jr.isVip) { jr.vipHeld = false; promoteVip(jr); } // a (re-)join always puts the VIP back on stage
               break;
             }
             case "chat": { // a chatting viewer joins the crowd too
               maybeSkipFromComment(msg.comment != null ? msg.comment : (msg.text != null ? msg.text : msg.content));
-              var cr = spawnMember(msg.user || name, name, avatar);
+              var cr = spawnMember(userId || name, name, avatar);
               if (cr && cr.isVip && !cr.vipHeld) promoteVip(cr);
               break;
             }
             case "gift": {
-              var rec = spawnMember(msg.user || name, name, avatar);
+              var rec = spawnMember(userId || name, name, avatar);
               if (rec) requestDance(rec, msg);
               break;
             }
             case "leave":   // the connector does not send these today;
             case "memberLeave": // handled anyway so a future leave signal works
             case "part": {
-              var lk = String(msg.user || name || "").trim();
+              var lk = String(userId || name || "").trim();
               var lm = lk ? members[lk] : null;
               if (lm) {
                 if (lm.isVip) vipDown(lm, false);
@@ -2246,15 +2278,18 @@
               break;
             }
             case "follow": { // a new follower earns 60 seconds on stage
-              var fr = spawnMember(msg.user || name, name, avatar);
+              var fr = spawnMember(userId || name, name, avatar);
               toast(name + " က Follow လုပ်ပါတယ် — စင်ပေါ် ၁ မိနစ် တက်ကပါမယ်", true);
               if (fr) requestFollowDance(fr);
               break;
             }
-            case "share":
+            case "share": { // a sharing viewer is in the room too — they get a figure
+              spawnMember(userId || name, name, avatar);
               toast(name + " က Share လုပ်ပါတယ်", true);
               break;
-            case "like": {
+            }
+            case "like": { // same for a liker: present in the room, so on the floor
+              spawnMember(userId || name, name, avatar);
               var now = Date.now();
               if (now - lastLikeToast > 10000) {
                 lastLikeToast = now;
@@ -2262,12 +2297,15 @@
               }
               break;
             }
-            case "viewers":
-              if (typeof msg.viewerCount === "number") {
-                viewerCountEl.textContent = toMy(msg.viewerCount);
+            case "viewers": {
+              var vc = Number(msg.viewerCount != null ? msg.viewerCount
+                : (msg.totalUserCount != null ? msg.totalUserCount : msg.count));
+              if (isFinite(vc)) {
+                viewerCountEl.textContent = toMy(vc);
                 viewersPill.classList.add("show");
               }
               break;
+            }
           }
         }
 
@@ -2583,6 +2621,35 @@
           panelErr.classList.toggle("show", !!t);
         }
 
+        /* One entry point for everything the connector sends.
+           A real Live does not always produce a status:"connected"
+           frame (the viewer count can be updating while the status
+           still says connecting/waiting), so ANY live event —
+           viewers, join, chat, gift, like, follow, share — is proof
+           the room is live: it switches the floor on and the
+           auto-fill tops it up to five. Conversely a transient
+           waiting/disconnected/error status mid-live must NOT clear
+           the floor; only the room ending, the host disconnecting,
+           or the feed staying down past its grace period does. */
+        function handleSocketMessage(msg) {
+          if (!msg || typeof msg !== "object") return;
+          if (msg.type === "status") {
+            if (msg.state === "ended") { serverEnded = true; setStatus("ended"); cancelVipGrace(); vipDown(currentVipRec(), false); setLiveConnected(false); }
+            else if (msg.state === "connected") { cancelVipGrace(); setStatus("connected"); setLiveConnected(true); }
+            else if (msg.state === "waiting") setStatus("waiting");
+            else if (msg.state === "connecting") setStatus("connecting");
+            else if (msg.state === "disconnected") setStatus("disconnected");
+            else if (msg.state === "error") { setStatus("error"); if (msg.message) showErr(msg.message); }
+            return;
+          }
+          if (!manualClose && !serverEnded) {
+            cancelVipGrace();
+            setStatus("connected");
+            setLiveConnected(true); // live event = live room: fill the floor to five
+          }
+          handleEvent(msg);
+        }
+
         function openSocket() {
           if (ws) { try { ws.close(); } catch (e) {} ws = null; }
           setStatus("connecting");
@@ -2598,16 +2665,7 @@
           sock.onmessage = function (ev) {
             var msg;
             try { msg = JSON.parse(ev.data); } catch (e) { return; }
-            if (msg.type === "status") {
-              if (msg.state === "ended") { serverEnded = true; setStatus("ended"); cancelVipGrace(); vipDown(currentVipRec(), false); setLiveConnected(false); }
-              else if (msg.state === "connected") { cancelVipGrace(); setStatus("connected"); setLiveConnected(true); }
-              else if (msg.state === "waiting") { setStatus("waiting"); setLiveConnected(false); }
-              else if (msg.state === "connecting") setStatus("connecting");
-              else if (msg.state === "disconnected") { setStatus("disconnected"); setLiveConnected(false); }
-              else if (msg.state === "error") { setStatus("error"); setLiveConnected(false); if (msg.message) showErr(msg.message); }
-              return;
-            }
-            handleEvent(msg);
+            handleSocketMessage(msg);
           };
           sock.onclose = function () {
             if (ws === sock) ws = null;
@@ -2907,6 +2965,12 @@
             }
           }
         }
+        /* Self-healing: while connected, re-balance every few
+           seconds so the floor always returns to five dancers even
+           if a join/leave timer was lost along the way. Pending
+           joins/leaves are counted inside balanceFillers, so this
+           never double-fills. */
+        setInterval(function () { if (liveConnected) balanceFillers(); }, 4000);
         function setLiveConnected(on) {
           if (on) {
             if (liveConnected) { balanceFillers(); return; }
@@ -3042,6 +3106,7 @@
             };
           },
           simulateLive: function (on) { setLiveConnected(!!on); return liveConnected; },
+          socketMessage: function (msg) { handleSocketMessage(msg); return liveConnected; },
           wakeLockState: function () { return window.__wakeLockState || "unknown"; },
           requestWakeLock: function () { if (window.__requestWakeLock) window.__requestWakeLock(); return window.__wakeLockState || "unknown"; },
           songDuration: function () { return bgm ? bgm.duration : null; },
