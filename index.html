@@ -822,7 +822,7 @@
           rec.el.style.zIndex = 100 + Math.round(rec.spot.feetY);
         }
 
-        function spawnMember(user, nickname, avatar) {
+        function spawnMember(user, nickname, avatar, filler) {
           var key = String(user || nickname || "").trim();
           if (!key) return null;
           if (members[key]) {
@@ -850,27 +850,33 @@
             danceSpot: null, danceEnd: 0, extraDur: 0,
             giftName: "", giftCount: 1, queued: false,
             expired: false, ttlTimer: null, fbTimer: null, fbDancing: false, fbEndsAt: 0,
-            isVip: false, vipStage: false, vipHeld: false, vipPending: false
+            isVip: false, vipStage: false, vipHeld: false, vipPending: false,
+            isFiller: !!filler, joinedAt: Date.now()
           };
           members[key] = rec;
           memberOrder.push(key);
           placeTagFallback(rec);
-          if (vipName && normUser(key) === vipName) markVip(rec);
+          if (!rec.isFiller && vipName && normUser(key) === vipName) markVip(rec);
           if (threeState === "ready") createFigure(rec);
           else if (threeState === "failed") el.classList.add("dancing"); // no 3D: the tag itself dances
           if (rec.isVip && !rec.vipHeld) promoteVip(rec);
           armTtl(rec);
+          balanceFillers(); // a real arrival may let a filler quietly leave
           return rec;
         }
 
         function armTtl(rec) {
+          if (rec.isFiller) { // fillers stay while they are needed to hold the floor at five
+            if (rec.ttlTimer) { clearTimeout(rec.ttlTimer); rec.ttlTimer = null; }
+            return;
+          }
           if (rec.isVip) { // the VIP never times out — they stay until they leave
             if (rec.ttlTimer) { clearTimeout(rec.ttlTimer); rec.ttlTimer = null; }
             return;
           }
           if (rec.ttlTimer) clearTimeout(rec.ttlTimer);
           rec.ttlTimer = setTimeout(function () {
-            if (rec.isVip) return; // the VIP never times out, even if this timer was armed before they were marked
+            if (rec.isVip || rec.isFiller) return; // VIP/fillers never time out, even if armed before marking
             if (rec.state !== "crowd" || rec.queued || rec.fbDancing) { rec.expired = true; return; }
             removeMember(rec.key);
           }, MEMBER_TTL);
@@ -895,11 +901,12 @@
             rec.el.classList.add("leaving");
             setTimeout(function () { rec.el.remove(); }, 750);
           }
-                  }
+          balanceFillers(); // dropping below five dancers schedules a quiet refill
+        }
 
         /* ---------------- VIP: mark, promote, displace, send down ---------------- */
         function markVip(rec) {
-          if (rec.isVip) return;
+          if (rec.isVip || rec.isFiller) return; // a filler is never the VIP
           rec.isVip = true;
           rec.expired = false;
           rec.el.classList.add("vip");
@@ -957,7 +964,7 @@
           refreshParty();
         }
         function promoteVip(rec) {
-          if (!rec || rec.vipHeld || rec.vipStage) return;
+          if (!rec || rec.isFiller || rec.vipHeld || rec.vipStage) return;
           if (threeState === "failed") { vipFallbackUp(rec); return; }
           if (!rec.fig) { rec.vipPending = true; return; } // figure not built yet; createFigure re-calls this
           rec.vipPending = false;
@@ -1034,6 +1041,7 @@
           vipGraceTimer = setTimeout(function () {
             vipGraceTimer = null;
             vipDown(currentVipRec(), false); // feed still down after the grace period: connection truly gone
+            setLiveConnected(false);
           }, 120000);
         }
         function cancelVipGrace() {
@@ -1323,7 +1331,7 @@
         }
 
         function requestDance(rec, msg) {
-          if (!rec) return;
+          if (!rec || rec.isFiller) return; // fillers only ever dance on the floor
           if (rec.isVip && !rec.vipHeld) {
             // The VIP lives on the centre spot — a gift never starts
             // a timed dance for them, it just celebrates.
@@ -1364,7 +1372,7 @@
            LEAST 60 seconds. */
         var FOLLOW_STAGE_SECS = 60;
         function requestFollowDance(rec) {
-          if (!rec) return;
+          if (!rec || rec.isFiller) return; // fillers only ever dance on the floor
           if (rec.isVip && !rec.vipHeld) {
             // The VIP lives on the centre spot — a follow just celebrates them there.
             promoteVip(rec);
@@ -2572,12 +2580,12 @@
             var msg;
             try { msg = JSON.parse(ev.data); } catch (e) { return; }
             if (msg.type === "status") {
-              if (msg.state === "ended") { serverEnded = true; setStatus("ended"); cancelVipGrace(); vipDown(currentVipRec(), false); }
-              else if (msg.state === "connected") { cancelVipGrace(); setStatus("connected"); }
-              else if (msg.state === "waiting") setStatus("waiting");
+              if (msg.state === "ended") { serverEnded = true; setStatus("ended"); cancelVipGrace(); vipDown(currentVipRec(), false); setLiveConnected(false); }
+              else if (msg.state === "connected") { cancelVipGrace(); setStatus("connected"); setLiveConnected(true); }
+              else if (msg.state === "waiting") { setStatus("waiting"); setLiveConnected(false); }
               else if (msg.state === "connecting") setStatus("connecting");
-              else if (msg.state === "disconnected") setStatus("disconnected");
-              else if (msg.state === "error") { setStatus("error"); if (msg.message) showErr(msg.message); }
+              else if (msg.state === "disconnected") { setStatus("disconnected"); setLiveConnected(false); }
+              else if (msg.state === "error") { setStatus("error"); setLiveConnected(false); if (msg.message) showErr(msg.message); }
               return;
             }
             handleEvent(msg);
@@ -2621,6 +2629,7 @@
           panel.classList.remove("open");
         }
         function disconnect() {
+          setLiveConnected(false);
           cancelVipGrace();
           vipDown(currentVipRec(), false);
           manualClose = true;
@@ -2752,38 +2761,157 @@
         /* Internal verification hooks (no UI — the panel is
            production-only): let the build audit drive joins, gifts,
            the VIP flow and the music rotation, and read state back. */
-        /* Test viewers show natural Burmese display names on the
-           pill above each figure — the way real TikTok nicknames
-           look — never handle-style names. The internal user key
-           is separate and never displayed. Names are drawn in
-           order, skipping any already on screen; once the whole
-           pool is on screen (a full 50-crowd) names simply repeat,
-           as real nicknames do, while each internal key stays
-           unique. Neither the VIP nor the host is in the pool. */
-        var SAMPLE = ["အောင်လေး", "သီရိမေ", "ကျော်စိုး", "နန်းခမ်း", "စုမြတ်နိုး", "မင်းခန့်", "ထက်ဦး", "မေသဇင်", "ဇင်ကိုလတ်", "အောင်မြတ်သူ", "နွယ်နွယ်", "ဖြိုးသန့်", "စန္ဒာ", "ရွှေရည်", "ကိုကိုလင်း", "မြတ်နိုးခိုင်", "သန့်ဇင်ဦး", "ခင်မေ", "ဇော်ထက်အောင်", "မေသူ"];
-        var sampleIdx = 0;
+        /* Sample viewers show natural display names on the pill
+           above each figure — the way real TikTok nicknames look —
+           never handle-style names: ten written in English and ten
+           in Burmese script, so a crowd mixes both the way a real
+           room does. The internal user key is separate and never
+           displayed. Names are drawn at random, skipping any
+           already on screen; once the whole pool is on screen (a
+           full 50-crowd) names simply repeat, as real nicknames
+           do, while each internal key stays unique. Neither the
+           VIP nor the host is in the pool. */
+        var SAMPLE = ["Aung Lay", "Thiri May", "Kyaw Soe", "Nang Kham", "Su Myat Noe", "Min Khant", "Htet Oo", "May Thazin", "Zin Ko Latt", "Aung Myat Thu", "နွယ်နွယ်", "ဖြိုးသန့်", "စန္ဒာ", "ရွှေရည်", "ကိုကိုလင်း", "မြတ်နိုးခိုင်", "သန့်ဇင်ဦး", "ခင်မေ", "ဇော်ထက်အောင်", "မေသူ"];
         var sampleSeq = 0;
         function nextSampleViewer() {
-          var nickname = null;
-          for (var i = 0; i < SAMPLE.length; i++) {
-            var cand = SAMPLE[(sampleIdx + i) % SAMPLE.length];
-            var inUse = false;
+          var free = SAMPLE.filter(function (cand) {
             for (var j = 0; j < memberOrder.length; j++) {
               var m = members[memberOrder[j]];
-              if (m && m.name === cand) { inUse = true; break; }
+              if (m && m.name === cand) return false;
             }
-            if (inUse) continue;
-            nickname = cand;
-            sampleIdx = (sampleIdx + i + 1) % SAMPLE.length;
-            break;
-          }
-          if (!nickname) {
-            nickname = SAMPLE[sampleIdx % SAMPLE.length];
-            sampleIdx = (sampleIdx + 1) % SAMPLE.length;
-          }
+            return true;
+          });
+          var pool = free.length ? free : SAMPLE;
+          var nickname = pool[Math.floor(Math.random() * pool.length)];
           var user;
           do { user = "sampleviewer" + (++sampleSeq); } while (members[user] || normUser(user) === vipName);
           return { user: user, nickname: nickname };
+        }
+
+        /* ---------------- Auto-fill floor dancers ----------------
+           While a Live is connected the floor never looks empty:
+           if fewer than five people are dancing, quiet filler
+           dancers join the FLOOR (never the stage, never VIP,
+           never gifted — the gift/follow/VIP paths all refuse
+           them) until five are dancing. A real arrival beyond
+           five lets one filler slip away again, and anyone
+           leaving below five is replaced, so the count holds at
+           five until real viewers carry it themselves. Fillers
+           are indistinguishable from real viewers: same natural
+           name pool (English and Burmese mixed), same bunny
+           figures with their own random look, facing and moves,
+           same name pill, joining after a natural 2-8s delay
+           (staggered, never all at once, never the instant the
+           room connects) and leaving with the same fade as
+           anyone else. Nothing announces them — no label, no
+           banner, no chat or gift activity — and there is no
+           panel control for them. They exist only while the
+           room is connected: live end, disconnect, or the feed
+           staying down past its grace period clears them with
+           everyone else, and an idle screen stays empty. A brief
+           socket flap keeps them, exactly like the VIP. */
+        var MIN_DANCERS = 5;
+        var liveConnected = false;
+        var pendingFillerJoins = [];  // timer ids
+        var pendingFillerLeaves = []; // {key, timer}
+        function fillerCounts() {
+          var real = 0, fillers = [];
+          memberOrder.forEach(function (k) {
+            var m = members[k];
+            if (!m) return;
+            if (m.isFiller) fillers.push(m); else real++;
+          });
+          return { real: real, fillers: fillers };
+        }
+        function desiredFillers() {
+          return Math.max(0, MIN_DANCERS - fillerCounts().real);
+        }
+        function scheduleFillerJoin(delay) {
+          var timer = setTimeout(function () {
+            var i = pendingFillerJoins.indexOf(timer);
+            if (i >= 0) pendingFillerJoins.splice(i, 1);
+            if (!liveConnected) return;
+            if (fillerCounts().fillers.length >= desiredFillers()) return; // real viewers filled the spot meanwhile
+            var viewer = nextSampleViewer();
+            spawnMember(viewer.user, viewer.nickname, null, true);
+          }, delay);
+          pendingFillerJoins.push(timer);
+        }
+        function scheduleFillerLeave(rec, delay) {
+          var entry = { key: rec.key, timer: null };
+          entry.timer = setTimeout(function () {
+            var i = pendingFillerLeaves.indexOf(entry);
+            if (i >= 0) pendingFillerLeaves.splice(i, 1);
+            if (!liveConnected) return;
+            var m = members[entry.key];
+            if (!m || !m.isFiller) return;
+            if (fillerCounts().fillers.length <= desiredFillers()) return; // needed again meanwhile
+            removeMember(entry.key); // same gentle fade as a viewer leaving
+          }, delay);
+          pendingFillerLeaves.push(entry);
+        }
+        function balanceFillers() {
+          if (!liveConnected) return;
+          var counts = fillerCounts();
+          var desired = Math.max(0, MIN_DANCERS - counts.real);
+          var effective = counts.fillers.length + pendingFillerJoins.length - pendingFillerLeaves.length;
+          if (effective < desired) {
+            var need = desired - effective;
+            var delays = [];
+            for (var i = 0; i < need; i++) {
+              var d = 2000 + Math.random() * 6000; // 2-8s, like a viewer wandering in
+              for (var t = 0; t < 20; t++) {
+                var clash = delays.some(function (x) { return Math.abs(x - d) < 800; });
+                if (!clash) break;
+                d = 2000 + Math.random() * 6000;
+              }
+              delays.push(d);
+            }
+            delays.sort(function (a, b) { return a - b; });
+            delays.forEach(scheduleFillerJoin);
+          } else if (effective > desired) {
+            var excess = effective - desired;
+            while (excess > 0 && pendingFillerJoins.length) { // cancel not-yet-arrived fillers first
+              clearTimeout(pendingFillerJoins.pop());
+              excess--;
+            }
+            // Then the longest-present fillers quietly leave, one
+            // by one a little after the real arrival — never a
+            // simultaneous swap.
+            var leaving = {};
+            pendingFillerLeaves.forEach(function (e) { leaving[e.key] = true; });
+            var candidates = counts.fillers
+              .filter(function (m) { return !leaving[m.key]; })
+              .sort(function (a, b) { return a.joinedAt - b.joinedAt; });
+            for (var c = 0; c < candidates.length && excess > 0; c++, excess--) {
+              scheduleFillerLeave(candidates[c], 1500 + c * 1200 + Math.random() * 3000);
+            }
+          }
+        }
+        function setLiveConnected(on) {
+          if (on) {
+            if (liveConnected) { balanceFillers(); return; }
+            liveConnected = true;
+            balanceFillers();
+            return;
+          }
+          if (!liveConnected && !pendingFillerJoins.length && !pendingFillerLeaves.length) {
+            // Still sweep any stray fillers (e.g. an "ended" after a flap).
+            memberOrder.slice().forEach(function (k) {
+              var m = members[k];
+              if (m && m.isFiller) removeMember(k);
+            });
+            return;
+          }
+          liveConnected = false;
+          pendingFillerJoins.forEach(function (t) { clearTimeout(t); });
+          pendingFillerJoins = [];
+          pendingFillerLeaves.forEach(function (e) { clearTimeout(e.timer); });
+          pendingFillerLeaves = [];
+          memberOrder.slice().forEach(function (k) {
+            var m = members[k];
+            if (m && m.isFiller) removeMember(k);
+          });
         }
         window.__giftDance = {
           count: function () { return memberOrder.length; },
@@ -2806,6 +2934,12 @@
               handleEvent({ type: "join", user: viewer2.user, nickname: viewer2.nickname });
             }
             return memberOrder.length;
+          },
+          leave: function (key) { // simulate a viewer leaving the room
+            var m = members[key];
+            if (!m) return false;
+            handleEvent({ type: "leave", user: key, nickname: m.name });
+            return true;
           },
           giftTo: function (key) {
             var r = members[key];
@@ -2876,7 +3010,19 @@
             };
           },
           nextSong: function () { return advanceSong(); },
-          chat: function (text) { handleEvent({ type: "chat", user: "samplechatviewer", nickname: "အောင်လေး", comment: String(text == null ? "" : text) }); },
+          chat: function (text) { handleEvent({ type: "chat", user: "samplechatviewer", nickname: "Aung Lay", comment: String(text == null ? "" : text) }); },
+          fillerInfo: function () { // auto-fill state for verification (no UI)
+            var counts = fillerCounts();
+            return {
+              live: liveConnected, min: MIN_DANCERS,
+              total: memberOrder.length, real: counts.real,
+              fillers: counts.fillers.map(function (m) { return m.name; }),
+              fillerStates: counts.fillers.map(function (m) { return m.state; }),
+              pendingJoins: pendingFillerJoins.length,
+              pendingLeaves: pendingFillerLeaves.length
+            };
+          },
+          simulateLive: function (on) { setLiveConnected(!!on); return liveConnected; },
           wakeLockState: function () { return window.__wakeLockState || "unknown"; },
           requestWakeLock: function () { if (window.__requestWakeLock) window.__requestWakeLock(); return window.__wakeLockState || "unknown"; },
           songDuration: function () { return bgm ? bgm.duration : null; },
@@ -2906,7 +3052,7 @@
         if (testGiftBtn) testGiftBtn.addEventListener("click", function () {
           for (var ti = 0; ti < memberOrder.length; ti++) {
             var tm2 = members[memberOrder[ti]];
-            if (tm2 && tm2.state === "crowd" && !tm2.isVip) { window.__giftDance.giftTo(tm2.key); return; }
+            if (tm2 && tm2.state === "crowd" && !tm2.isVip && !tm2.isFiller) { window.__giftDance.giftTo(tm2.key); return; }
           }
           toast("အရင် လူ ထည့်ပေးပါ", true);
         });
